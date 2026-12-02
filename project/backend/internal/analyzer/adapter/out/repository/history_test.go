@@ -55,6 +55,10 @@ func TestAccountHistoryFrozenAcrossPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.OverallScore = score
+		r.OverallReason = nil
+		if score == nil {
+			r.OverallReason = &domain.Reason{Code: "NO_DATA", Message: "Нет данных для общей оценки", CannotConclude: "Общий балл неизвестен"}
+		}
 		result, err := domain.NewResult(a, domain.NewID(), domain.NewID(), at, s.SnapshotData, r.ReportData)
 		if err != nil {
 			t.Fatal(err)
