@@ -51,8 +51,8 @@ type Processor interface {
 // An optional explanation adapter receives only the remaining job budget.
 // A failed attempt may retain a processor-supplied deterministic fallback.
 type Explainer interface {
-	// One call may make at most one request; the worker reserves that attempt
-	// and provides its deadline. HTTP responses use the job's input budget.
+	// One call may make at most one request. The provider charges HTTPLLM after
+	// admission checks, immediately before sending. The worker provides the deadline.
 	Explain(context.Context, domain.Analysis, Output) (Output, error)
 }
 
@@ -247,19 +247,22 @@ func (s *Service) execute(ctx context.Context, a domain.Analysis) (err error) {
 		explanationUntil := minTime(now.Add(domain.ExplainTimeLimit), a.DeadlineAt.Add(-reserve))
 		explanationUntil = minTime(explanationUntil, now.Add(domain.HTTPAttemptTime))
 		explanationCtx, explanationCancel := context.WithDeadline(ctx, explanationUntil)
-		var explained Output
-		explanationErr := domain.TakeHTTPAttempt(explanationCtx, domain.HTTPLLM)
-		if explanationErr == nil {
-			explained, explanationErr = explainer.Explain(explanationCtx, a, result)
-			if explanationErr == nil {
-				explanationErr = explanationCtx.Err()
-			}
-		}
+		explained, explanationErr := explainer.Explain(explanationCtx, a, result)
+		childErr := explanationCtx.Err()
 		explanationCancel()
-		if explanationErr == nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if explanationErr == nil && (childErr == nil || explained.Report.Explanation.Mode == "deterministic_fallback") {
 			result = explained
 		} else if result.Report.Explanation.Mode != "deterministic_fallback" {
 			return &jobError{"ANALYSIS_FAILED"}
+		} else {
+			reason := "ai_unavailable"
+			if childErr != nil || errors.Is(explanationErr, context.DeadlineExceeded) {
+				reason = "ai_timeout"
+			}
+			result.Report.Explanation.FallbackReason = &reason
 		}
 	}
 	// Collector completeness cannot be replaced with a claim of full coverage.

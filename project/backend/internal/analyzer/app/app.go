@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/explanation"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/scoring"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/snapshot"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/worker"
@@ -31,11 +32,18 @@ func RunWithInputs(ctx context.Context, collectors []snapshot.Collector, calcula
 // RunWithProcessor is wired to real normalization/calculation adapters as those
 // neighboring tasks land. No fixture or fabricated result is used in production.
 func RunWithProcessor(ctx context.Context, processor worker.Processor) error {
+	return RunWithExplanationCatalog(ctx, processor, nil)
+}
+
+// RunWithExplanationCatalog connects the catalogue/strict validator supplied by
+// #18536. Until that implementation lands, normal startup has a nil catalogue
+// and deliberately makes no generation calls, even with configured credentials.
+func RunWithExplanationCatalog(ctx context.Context, processor worker.Processor, catalog explanation.Catalog) error {
 	cfg, err := LoadConfig()
 	if err != nil {
 		return err
 	}
-	runner, closeStorage, err := OpenWorker(ctx, cfg, processor)
+	runner, closeStorage, err := openWorkerWithCatalog(ctx, cfg, processor, catalog)
 	if err != nil {
 		return err
 	}
