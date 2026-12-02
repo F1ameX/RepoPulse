@@ -125,6 +125,29 @@ func TestReplayPrecedesMutableGitHubAndPreservesTerminalResult(t *testing.T) {
 	}
 }
 
+func TestReusedSubmissionReplayDoesNotReadExternalSources(t *testing.T) {
+	verified, repository, versions := fixture()
+	store := newMemoryStore()
+	owner := domain.Owner{Kind: "guest", ID: *verified.GuestSessionID}
+	requestID, id, reportID := domain.NewID(), domain.NewID(), domain.NewID()
+	completed := domain.UTC(time.Now())
+	store.analyses[id] = domain.Analysis{ID: id, Owner: owner, ReportID: &reportID, Status: "completed", CompletedAt: &completed}
+	store.submissions[owner.ID+"/"+requestID] = domain.Submission{
+		Owner: owner, RequestID: requestID, CanonicalURL: repository.CanonicalURL, State: "reused", AnalysisID: &id,
+	}
+	service := NewService(store, sourceFunc(func(context.Context, domain.RepositoryURL) (domain.RepositoryMetadata, error) {
+		t.Fatal("replay looked up mutable repository metadata")
+		return domain.RepositoryMetadata{}, domain.ErrInvalidData
+	}), versions, time.Second)
+	replay, err := service.CreateAnalysis(t.Context(), CreateAnalysisCommand{
+		Context: verified, Request: CreateAnalysisRequest{RequestID: requestID, RepositoryURL: repository.CanonicalURL},
+	})
+	if err != nil || !replay.Reused || replay.ID != id || replay.ReportID == nil || *replay.ReportID != reportID ||
+		replay.CompletedAt == nil || !replay.CompletedAt.Equal(completed) || len(store.analyses) != 1 {
+		t.Fatalf("replayed report was not preserved: %+v (%v)", replay, err)
+	}
+}
+
 func TestConcurrentDeliveryAndDisconnectedBrowserCreateOneJob(t *testing.T) {
 	verified, repository, versions := fixture()
 	store := newMemoryStore()

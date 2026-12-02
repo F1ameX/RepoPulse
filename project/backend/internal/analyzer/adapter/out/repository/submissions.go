@@ -106,3 +106,42 @@ func (p *Postgres) RejectSubmission(ctx context.Context, id string, failure doma
 	}
 	return nil
 }
+
+// ReuseSubmission links only this pending reservation to the original result.
+// The report and its dates, analysis and history entries are never rewritten.
+func (p *Postgres) ReuseSubmission(ctx context.Context, submission domain.Submission, key domain.FreshnessKey, report domain.Report) (domain.Analysis, error) {
+	body, hash, valid := key.LookupIdentity()
+	if !valid || key.Owner != submission.Owner || !key.AssessmentAt.Equal(submission.AssessmentAt) ||
+		!domain.ValidID(report.ID) || !domain.ValidID(report.AnalysisID) {
+		return domain.Analysis{}, domain.ErrInvalidData
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return domain.Analysis{}, fmt.Errorf("begin report reuse: %w", err)
+	}
+	defer rollback(ctx, tx)
+	tag, err := tx.Exec(ctx, `UPDATE analyzer.submissions s
+		SET state='reused',analysis_id=a.id,report_id=r.id
+		FROM report.reports r
+		JOIN analyzer.analyses a ON a.id=r.analysis_id AND a.owner_id=r.owner_id AND a.report_id=r.id
+		JOIN auth.principals p ON p.id=a.owner_id
+		WHERE s.id=$1 AND s.owner_id=$2 AND s.request_id=$3 AND s.state='pending' AND s.analysis_id IS NULL
+			AND r.id=$4 AND a.id=$5 AND a.status='completed' AND r.owner_id=s.owner_id AND p.kind=$6
+			AND r.freshness_confirmed AND r.freshness_hash=$7 AND r.freshness_key=$8::jsonb`,
+		submission.ID, submission.Owner.ID, submission.RequestID, report.ID, report.AnalysisID, submission.Owner.Kind, hash, body)
+	if err != nil {
+		return domain.Analysis{}, fmt.Errorf("link reused report: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.Analysis{}, domain.ErrNotFound
+	}
+	saved, err := scanAnalysis(tx.QueryRow(ctx, analysisSelect+" WHERE a.id=$1 AND a.owner_id=$2", report.AnalysisID, submission.Owner.ID))
+	if err != nil {
+		return domain.Analysis{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.Analysis{}, fmt.Errorf("commit report reuse: %w", err)
+	}
+	saved.Reused = true
+	return saved, nil
+}
