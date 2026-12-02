@@ -1,5 +1,11 @@
 import type { Explanation } from '@/types';
 import styles from './Analysis.module.css';
+import { cleanup } from '@testing-library/react';
+import { afterEach } from 'vitest';
+
+afterEach(() => {
+  cleanup();
+});
 
 const FALLBACK_REASON_LABELS: Record<string, string> = {
   ai_unavailable: 'AI-сервис недоступен',
