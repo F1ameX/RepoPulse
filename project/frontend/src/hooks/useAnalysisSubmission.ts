@@ -38,12 +38,13 @@ export type SubmissionState =
       code: string;
     }
   | {
-      kind: 'accepted';
-      requestId: string;
-      originalUrl: string;
-      analysisId: string;
-      reportId: string | null;
-    };
+   kind: 'accepted';
+   outcome: 'accepted' | 'reused';
+    requestId: string;
+    originalUrl: string;
+    analysisId: string;
+    reportId: string | null;
+  };
 
 interface SubmissionPayload {
   requestId: string;
@@ -198,6 +199,7 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
 
         setState({
           kind: 'accepted',
+          outcome: response.outcome,
           requestId: payload.requestId,
           originalUrl: payload.url,
           analysisId: response.analysis_id,

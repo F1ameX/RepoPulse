@@ -1,7 +1,11 @@
-import { render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { render, screen, cleanup } from '@testing-library/react';
+import { expect, it, afterEach } from 'vitest';
 import type { Explanation } from '@/types';
 import { RecommendationExplanation } from './RecommendationExplanation';
+
+afterEach(() => {
+  cleanup();
+});
 
 const explanation: Explanation = {
   mode: 'deterministic_fallback',

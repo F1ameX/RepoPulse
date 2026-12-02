@@ -25,7 +25,11 @@ export function AnalysisResult({
   const navigate = useNavigate();
   const { state, reload } = useReport(reportId);
   const submission = useAnalysisSubmission({
-    onAccepted: (response) => navigate(`/analysis/${response.analysis_id}`),
+    onAccepted: (response) => {
+      if (response.outcome === 'accepted') {
+        navigate(`/analysis/${response.analysis_id}`);
+      }
+    },
   });
   if (state.kind === 'hidden')
     return (
@@ -78,7 +82,25 @@ export function AnalysisResult({
               Проверить снова
             </Button>
           ) : submission.state.kind === 'submitting' ? (
-            <Message variant="info">Отправляем новый запрос на анализ…</Message>
+            <Message variant="info">
+              Отправляем новый запрос на анализ…
+            </Message>
+          ) : submission.state.kind === 'accepted' &&
+            submission.state.outcome === 'reused' ? (
+            <>
+              <Message variant="info">
+                Для этого запроса уже существует результат анализа.
+                Показан ранее сохранённый отчёт.
+              </Message>
+
+              <Button
+                variant="secondary"
+                disabled={submission.isPending}
+                onClick={() => submission.retryNew(repositoryUrl)}
+              >
+                Проверить снова
+              </Button>
+            </>
           ) : (
             <FeedbackMessage view={refreshActions} />
           )}
