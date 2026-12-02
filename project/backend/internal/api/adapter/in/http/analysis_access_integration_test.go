@@ -24,6 +24,7 @@ import (
 	authdomain "github.com/F1ameX/RepoPulse/project/backend/internal/auth/domain"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/pkg/grpcerr"
 	reportapp "github.com/F1ameX/RepoPulse/project/backend/internal/report/application/report"
+	history "github.com/F1ameX/RepoPulse/project/backend/internal/report/domain"
 	authv1 "github.com/F1ameX/RepoPulse/project/backend/pkg/proto/auth/v1"
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
@@ -459,6 +460,10 @@ func TestGuestAnalysisAccessWithAccountSession(t *testing.T) {
 type guestAccessReportStore struct {
 	report  domain.Report
 	ownerID string
+}
+
+func (s *guestAccessReportStore) List(context.Context, string, *string) (history.HistoryPage, error) {
+	return history.HistoryPage{Items: []history.Summary{}}, nil
 }
 
 func (s *guestAccessReportStore) Get(_ context.Context, id string) (domain.Report, string, error) {

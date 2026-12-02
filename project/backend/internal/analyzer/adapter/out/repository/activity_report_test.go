@@ -66,7 +66,7 @@ func (v reportResolver) ResolveContext(_ context.Context, tokens apidomain.Sessi
 	return result, nil
 }
 
-func reportHTTPReader(t *testing.T, pool *pgxpool.Pool, owner string) func(string, string) *httptest.ResponseRecorder {
+func reportHTTPHandler(t *testing.T, pool *pgxpool.Pool, resolver httpapi.ContextResolver) http.Handler {
 	t.Helper()
 	rpc := grpc.NewServer(grpc.UnaryInterceptor(grpcerr.UnaryServerInterceptor()))
 	reportpb.RegisterReportServiceServer(rpc, reportgrpc.NewServer(reportapp.NewService(reportrepo.NewPostgres(pool))))
@@ -79,7 +79,12 @@ func reportHTTPReader(t *testing.T, pool *pgxpool.Pool, owner string) func(strin
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	reader := reportclient.NewClient(conn, time.Second)
-	handler := httpapi.NewHandler(nil, reportResolver{owner: owner, foreign: domain.NewID()}, httpapi.Options{Reports: reader})
+	return httpapi.NewHandler(nil, resolver, httpapi.Options{Reports: reader})
+}
+
+func reportHTTPReader(t *testing.T, pool *pgxpool.Pool, owner string) func(string, string) *httptest.ResponseRecorder {
+	t.Helper()
+	handler := reportHTTPHandler(t, pool, reportResolver{owner: owner, foreign: domain.NewID()})
 	return func(id, cookie string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/api/v1/reports/"+id, nil)
 		if cookie != "" {

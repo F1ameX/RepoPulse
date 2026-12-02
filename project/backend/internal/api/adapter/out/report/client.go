@@ -9,6 +9,7 @@ import (
 	models "github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 	apidomain "github.com/F1ameX/RepoPulse/project/backend/internal/api/domain"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/pkg/grpcerr"
+	history "github.com/F1ameX/RepoPulse/project/backend/internal/report/domain"
 	common "github.com/F1ameX/RepoPulse/project/backend/pkg/proto/common/v1"
 	wire "github.com/F1ameX/RepoPulse/project/backend/pkg/proto/report/v1"
 	"google.golang.org/grpc"
@@ -29,13 +30,50 @@ func NewClient(conn grpc.ClientConnInterface, timeout time.Duration) *Client {
 	return &Client{rpc: wire.NewReportServiceClient(conn), timeout: timeout}
 }
 
+func wireContext(v models.VerifiedContext) *common.VerifiedContext {
+	return &common.VerifiedContext{UserId: v.UserID, GuestSessionId: v.GuestSessionID, AccountExpiresAt: toTimestamp(v.AccountExpiresAt), GuestExpiresAt: toTimestamp(v.GuestExpiresAt)}
+}
+
+func (c *Client) ListReports(ctx context.Context, verified models.VerifiedContext, cursor *string) (history.HistoryPage, error) {
+	ctx = metadata.AppendToOutgoingContext(ctx, grpcerr.RequestIDKey, apidomain.TraceID(ctx))
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	result, err := c.rpc.ListReports(ctx, &wire.ListReportsQuery{Context: wireContext(verified), Cursor: cursor})
+	if err != nil {
+		switch status.Code(err) {
+		case codes.InvalidArgument:
+			return history.HistoryPage{}, history.ErrCursor
+		case codes.Unauthenticated:
+			return history.HistoryPage{}, models.ErrSessionExpired
+		case codes.Unavailable, codes.DeadlineExceeded, codes.Canceled:
+			return history.HistoryPage{}, apidomain.ErrReportUnavailable
+		default:
+			return history.HistoryPage{}, apidomain.ErrInternal
+		}
+	}
+	if result == nil || len(result.Items) > history.PageSize {
+		return history.HistoryPage{}, apidomain.ErrInternal
+	}
+	page := history.HistoryPage{Items: make([]history.Summary, 0, len(result.Items)), NextCursor: result.NextCursor}
+	for _, v := range result.Items {
+		if v == nil || !models.ValidID(v.ReportId) || v.CompletedAt == nil || v.CompletedAt.CheckValid() != nil || v.Repository == nil || !validMessage(v.ProtoReflect()) {
+			return history.HistoryPage{}, apidomain.ErrInternal
+		}
+		repo := fromRepositoryMetadata(v.Repository)
+		if repo.Validate() != nil {
+			return history.HistoryPage{}, apidomain.ErrInternal
+		}
+		page.Items = append(page.Items, history.Summary{ReportID: v.ReportId, Repository: repo, CompletedAt: v.CompletedAt.AsTime(), OverallScore: v.OverallScore, Partial: v.Partial})
+	}
+	return page, nil
+}
+
 func (c *Client) GetReport(ctx context.Context, verified models.VerifiedContext, id string) (models.Report, error) {
 	id = strings.ToLower(id)
 	ctx = metadata.AppendToOutgoingContext(ctx, grpcerr.RequestIDKey, apidomain.TraceID(ctx))
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	result, err := c.rpc.GetReport(ctx, &wire.GetReportQuery{ReportId: id, Context: &common.VerifiedContext{
-		UserId: verified.UserID, GuestSessionId: verified.GuestSessionID, AccountExpiresAt: toTimestamp(verified.AccountExpiresAt), GuestExpiresAt: toTimestamp(verified.GuestExpiresAt)}})
+	result, err := c.rpc.GetReport(ctx, &wire.GetReportQuery{ReportId: id, Context: wireContext(verified)})
 	if err != nil {
 		switch status.Code(err) {
 		case codes.NotFound:

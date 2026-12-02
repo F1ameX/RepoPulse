@@ -11,6 +11,7 @@ import (
 
 type Repository interface {
 	Get(context.Context, string) (domain.Report, string, error)
+	List(context.Context, string, *string) (domain.HistoryPage, error)
 }
 
 type Service struct {
@@ -20,6 +21,26 @@ type Service struct {
 
 func NewService(repository Repository) *Service {
 	return &Service{repository: repository, now: time.Now}
+}
+
+func (s *Service) ListReports(ctx context.Context, verified domain.VerifiedContext, cursor *string) (domain.HistoryPage, error) {
+	if verified.UserID == nil {
+		return domain.HistoryPage{}, domain.ErrLoginRequired
+	}
+	if err := verified.Validate(s.now()); err != nil {
+		return domain.HistoryPage{}, err
+	}
+	if !analyzer.ValidID(*verified.UserID) {
+		return domain.HistoryPage{}, analyzer.ErrSessionRequired
+	}
+	page, err := s.repository.List(ctx, *verified.UserID, cursor)
+	if err != nil {
+		return domain.HistoryPage{}, err
+	}
+	if err := verified.Validate(s.now()); err != nil {
+		return domain.HistoryPage{}, err
+	}
+	return page, nil
 }
 
 func (s *Service) GetReport(ctx context.Context, verified domain.VerifiedContext, id string) (domain.Report, error) {

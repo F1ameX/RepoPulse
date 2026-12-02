@@ -13,6 +13,7 @@ import (
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/analysis"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 	apidomain "github.com/F1ameX/RepoPulse/project/backend/internal/api/domain"
+	history "github.com/F1ameX/RepoPulse/project/backend/internal/report/domain"
 )
 
 type analysisScenarios struct {
@@ -167,6 +168,10 @@ func TestAnalysisHTTPUsesWorkerErrorModelAndSanitizesStoredDetails(t *testing.T)
 }
 
 type unavailableReportService struct{}
+
+func (unavailableReportService) ListReports(context.Context, domain.VerifiedContext, *string) (history.HistoryPage, error) {
+	return history.HistoryPage{}, apidomain.ErrReportUnavailable
+}
 
 func (unavailableReportService) GetReport(context.Context, domain.VerifiedContext, string) (domain.Report, error) {
 	return domain.Report{}, apidomain.ErrReportUnavailable
