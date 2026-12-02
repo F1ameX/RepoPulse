@@ -28,6 +28,21 @@ export function AnalysisResult({
     onAccepted: (response) => {
       if (response.outcome === 'accepted') {
         navigate(`/analysis/${response.analysis_id}`);
+        return;
+      }
+
+      if (
+        response.outcome === 'reused' &&
+        response.report_id === reportId
+      ) {
+        return;
+      }
+
+      if (
+        response.outcome === 'reused' &&
+        response.report_id !== reportId
+      ) {
+        navigate(`/analysis/${response.analysis_id}`);
       }
     },
   });
@@ -86,24 +101,24 @@ export function AnalysisResult({
               Отправляем новый запрос на анализ…
             </Message>
           ) : submission.state.kind === 'accepted' &&
-            submission.state.outcome === 'reused' ? (
-            <>
-              <Message variant="info">
-                Для этого запроса уже существует результат анализа.
-                Показан ранее сохранённый отчёт.
-              </Message>
+          submission.state.outcome === 'reused' &&
+          submission.state.reportId === reportId ? (
+          <>
+            <Message variant="info">
+              Этот отчёт уже существует. Показан ранее сохранённый результат.
+            </Message>
 
-              <Button
-                variant="secondary"
-                disabled={submission.isPending}
-                onClick={() => submission.retryNew(repositoryUrl)}
-              >
-                Проверить снова
-              </Button>
-            </>
-          ) : (
-            <FeedbackMessage view={refreshActions} />
-          )}
+            <Button
+              variant="secondary"
+              disabled={submission.isPending}
+              onClick={() => submission.retryNew(repositoryUrl)}
+            >
+              Проверить снова
+            </Button>
+          </>
+        ) : (
+          <FeedbackMessage view={refreshActions} />
+        )}
         </section>
       )}
       {!report && analysisId && (
