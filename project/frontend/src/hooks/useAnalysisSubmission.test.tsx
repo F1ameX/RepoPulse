@@ -236,3 +236,16 @@ describe('FR-03 P01–P11', () => {
     expect(result.current.state.kind).toBe(expected);
   });
 });
+
+
+it('does not restore a submission after the server confirms rejection', async () => {
+  vi.spyOn(repositoryService, 'createAnalysis').mockRejectedValue(
+    new ApiError('ANALYSIS_FAILED', ''),
+  );
+  const { result } = renderHook(() => useAnalysisSubmission());
+  await submitAndIdle(result);
+  await act(async () => { await flush(); });
+
+  expect(result.current.state.kind).toBe('confirmed-error');
+  expect(sessionStorage.getItem('repopulse.pending-submission')).toBeNull();
+});

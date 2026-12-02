@@ -1,7 +1,8 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authService } from '@/services/authService';
+import { ApiError } from '@/services/api';
 import { repositoryService } from '@/services/repositoryService';
 import type { Report } from '@/types';
 import ReportPage from './ReportPage';
@@ -72,6 +73,7 @@ const renderAt = (path: string) =>
   );
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.spyOn(authService, 'getSessionContext').mockResolvedValue({ account: null, guest });
 });
 afterEach(() => {
@@ -165,4 +167,64 @@ it('N07: shows "Не удалось загрузить отчёт" with retry', 
   renderAt(`/report/${R1}`);
   await screen.findByText('Не удалось загрузить отчёт');
   expect(screen.getByRole('button', { name: 'Повторить загрузку' })).toBeTruthy();
+});
+
+
+it('FR-03: starts a new explicit submission and keeps the previous report visible on failure', async () => {
+  vi.spyOn(repositoryService, 'getReport').mockResolvedValue(report);
+  const validate = vi.spyOn(repositoryService, 'validateRepository').mockResolvedValue({
+    repository: report.repository,
+    moved_from: null,
+  });
+  const create = vi
+    .spyOn(repositoryService, 'createAnalysis')
+    .mockRejectedValue(new ApiError('ANALYSIS_FAILED', ''));
+  renderAt(`/report/${R1}`);
+
+  await screen.findByText(A1);
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
+
+  await screen.findByRole('button', { name: 'Повторить анализ' });
+  expect(validate).toHaveBeenCalledOnce();
+  expect(create).toHaveBeenCalledOnce();
+  expect(create.mock.calls[0][0].request_id).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  );
+  expect(screen.getByRole('region', { name: 'Шапка отчёта' })).toBeTruthy();
+  expect(screen.getByText('29.10.2026 10:00:00 UTC')).toBeTruthy();
+  expect(screen.getByText('Анализ завершился ошибкой. Запустите его заново.')).toBeTruthy();
+});
+
+it('FR-03: loading a report or revisiting it does not automatically create an analysis', async () => {
+  vi.spyOn(repositoryService, 'getReport').mockResolvedValue(report);
+  const create = vi.spyOn(repositoryService, 'createAnalysis');
+  const first = renderAt(`/report/${R1}`);
+  await screen.findByText(A1);
+  first.unmount();
+
+  renderAt(`/report/${R1}`);
+  await screen.findByText(A1);
+  expect(create).not.toHaveBeenCalled();
+});
+
+
+it('FR-03: restores an uncertain submission after F5 without sending it automatically', async () => {
+  vi.spyOn(repositoryService, 'getReport').mockResolvedValue(report);
+  const create = vi.spyOn(repositoryService, 'createAnalysis');
+  const requestId = '00000000-0000-4000-8000-000000000123';
+  sessionStorage.setItem(
+    'repopulse.pending-submission',
+    JSON.stringify({
+      requestId,
+      url: report.repository.canonical_url,
+      context: JSON.stringify({ account: null, guest }),
+    }),
+  );
+
+  renderAt(`/report/${R1}`);
+  await screen.findByText(A1);
+  await screen.findByRole('button', { name: 'Повторить отправку' });
+
+  expect(create).not.toHaveBeenCalled();
+  expect(screen.getByRole('region', { name: 'Шапка отчёта' })).toBeTruthy();
 });

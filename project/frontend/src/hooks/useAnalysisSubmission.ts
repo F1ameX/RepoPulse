@@ -232,6 +232,11 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
             message,
           });
         } else {
+          try {
+            sessionStorage.removeItem(STORAGE_KEY);
+          } catch {
+            /* Storage may be unavailable. */
+          }
           setState({
             kind: 'confirmed-error',
             requestId: payload.requestId,
