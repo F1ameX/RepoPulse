@@ -16,6 +16,7 @@ import (
 )
 
 type Reports interface {
+	ListReports(context.Context, domain.VerifiedContext, *string) (domain.HistoryPage, error)
 	GetReport(context.Context, domain.VerifiedContext, string) (domain.Report, error)
 }
 
@@ -30,8 +31,32 @@ type Server struct {
 
 func NewServer(reports Reports) *Server { return &Server{reports: reports} }
 
-func (s *Server) ListReports(context.Context, *wire.ListReportsQuery) (*wire.HistoryPage, error) {
-	return nil, grpcerr.NotImplemented()
+func (s *Server) ListReports(ctx context.Context, q *wire.ListReportsQuery) (*wire.HistoryPage, error) {
+	verified, err := verifiedContext(q.GetContext())
+	if err != nil {
+		return nil, err
+	}
+	var cursor *string
+	if q != nil {
+		cursor = q.Cursor
+	}
+	page, err := s.reports.ListReports(ctx, verified, cursor)
+	switch {
+	case errors.Is(err, domain.ErrLoginRequired):
+		return nil, grpcerr.New(codes.Unauthenticated, "LOGIN_REQUIRED", "Войдите, чтобы открыть историю отчётов")
+	case errors.Is(err, models.ErrSessionExpired), errors.Is(err, models.ErrSessionRequired):
+		return nil, grpcerr.New(codes.Unauthenticated, "SESSION_EXPIRED", "Нужна действующая сессия")
+	case errors.Is(err, domain.ErrCursor):
+		return nil, grpcerr.InvalidArgument(&common.FieldError{Field: "cursor", Code: "INVALID_FORMAT", Message: "Недействительный курсор истории"})
+	case err != nil:
+		return nil, grpcerr.New(codes.Unavailable, "INTERNAL_ERROR", "Не удалось загрузить историю")
+	}
+	out := &wire.HistoryPage{NextCursor: page.NextCursor}
+	for _, item := range page.Items {
+		out.Items = append(out.Items, &wire.ReportSummary{ReportId: item.ReportID, Repository: toRepositoryMetadata(item.Repository),
+			CompletedAt: timestamppb.New(item.CompletedAt), OverallScore: item.OverallScore, Partial: item.Partial})
+	}
+	return out, nil
 }
 
 func (s *Server) FindReusableReport(ctx context.Context, request *wire.ReusableReportQuery) (*wire.ReusableReportResult, error) {

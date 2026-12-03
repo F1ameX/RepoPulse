@@ -46,7 +46,7 @@ func NewHandler(validator RepositoryValidator, resolver ContextResolver, options
 		route("/api/v1/analyses/{analysis_id}", http.MethodGet, getAnalysis(cfg.Analyses, resolver))
 	}
 	route("/api/v1/reports/{report_id}", http.MethodGet, getReport(cfg.Reports, resolver))
-	route("/api/v1/reports", http.MethodGet, notImplemented)
+	route("/api/v1/reports", http.MethodGet, listReports(cfg.Reports, resolver))
 	route("/api/v1/repositories/validate", http.MethodPost, sameOrigin(cfg.PublicOrigin, validateRepository(validator, resolver)))
 	route("/api/v1/auth/register", http.MethodPost, sameOrigin(cfg.PublicOrigin, register(cfg.Sessions)))
 	route("/api/v1/auth/login", http.MethodPost, sameOrigin(cfg.PublicOrigin, login(cfg.Sessions, cfg.CookieSecure)))

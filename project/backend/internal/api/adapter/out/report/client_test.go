@@ -14,6 +14,7 @@ import (
 	apidomain "github.com/F1ameX/RepoPulse/project/backend/internal/api/domain"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/pkg/grpcerr"
 	incoming "github.com/F1ameX/RepoPulse/project/backend/internal/report/adapter/in/grpc"
+	history "github.com/F1ameX/RepoPulse/project/backend/internal/report/domain"
 	wire "github.com/F1ameX/RepoPulse/project/backend/pkg/proto/report/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -21,6 +22,10 @@ import (
 )
 
 type published struct{ report models.Report }
+
+func (p published) ListReports(context.Context, models.VerifiedContext, *string) (history.HistoryPage, error) {
+	return history.HistoryPage{}, errors.New("unexpected history request")
+}
 
 func (p published) GetReport(context.Context, models.VerifiedContext, string) (models.Report, error) {
 	return p.report, nil
