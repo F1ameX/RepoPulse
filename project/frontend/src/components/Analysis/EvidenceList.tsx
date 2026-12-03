@@ -1,5 +1,6 @@
 import type { Evidence, Reason } from '@/types';
 import { isSafeUrl } from '@/lib/metricFormatting';
+import { MetadataList } from './MetadataList';
 import styles from './Analysis.module.css';
 
 export function EvidenceList({
@@ -47,31 +48,26 @@ export function EvidenceList({
               <div>
                 {isSecret ? ev.secret_match_type || 'Тип совпадения не определён' : ev.description}
               </div>
-              <div className={styles.evidenceMeta}>
-                {!isSecret && <span>{` (источник: ${ev.source})`}</span>}
-                {ev.path && (
-                  <span>
-                    Путь: <span>{ev.path}</span>
-                  </span>
-                )}
-                {ev.revision && (
-                  <span>
-                    {'Ревизия: '}
-                    <span>{ev.revision}</span>
-                  </span>
-                )}
-                {!isSecret && ev.run_id && (
-                  <span>{`Запуск CI: ${ev.run_id}${ev.attempt !== null ? `/${ev.attempt}` : ''}`}</span>
-                )}
-                {!isSecret && ev.dependency && (
-                  <span>
-                    {` ${ev.dependency.ecosystem}/${ev.dependency.package}@${ev.dependency.version}`}
-                  </span>
-                )}
-                {!isSecret && ev.vulnerability_id && (
-                  <span>{`Уязвимость: ${ev.vulnerability_id}`}</span>
-                )}
-              </div>
+              <MetadataList
+                fields={[
+                  ['Источник', isSecret ? null : ev.source],
+                  ['Путь', ev.path],
+                  ['Ревизия', ev.revision],
+                  [
+                    'Запуск CI',
+                    !isSecret && ev.run_id
+                      ? `${ev.run_id}${ev.attempt !== null ? `/${ev.attempt}` : ''}`
+                      : null,
+                  ],
+                  [
+                    'Зависимость',
+                    !isSecret && ev.dependency
+                      ? `${ev.dependency.ecosystem}/${ev.dependency.package}@${ev.dependency.version}`
+                      : null,
+                  ],
+                  ['Уязвимость', isSecret ? null : ev.vulnerability_id],
+                ]}
+              />
               {isSecret ? null : isSafeUrl(ev.url) ? (
                 <>
                   {' '}

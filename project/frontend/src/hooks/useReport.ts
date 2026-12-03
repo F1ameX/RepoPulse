@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/services/api';
 import { repositoryService } from '@/services/repositoryService';
 import type { Report } from '@/types';
+import { clearHistoryView } from '@/lib/historyView';
+import { isSessionError } from '@/lib/analysisView';
 
 export type ReportState<T = Report> =
   | { kind: 'idle' }
@@ -39,6 +41,7 @@ export function useReport(reportId: string | null | undefined) {
       } catch (error) {
         if (!active) return;
         const code = error instanceof ApiError ? error.code : 'NETWORK_ERROR';
+        if (isSessionError(code)) clearHistoryView();
         if (
           [
             'REPORT_NOT_FOUND',

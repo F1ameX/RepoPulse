@@ -1,4 +1,15 @@
-import type { Coverage } from '@/types';
+import type { Coverage, Reason } from '@/types';
+
+export function formatReportSentence(value?: string): string {
+  const text = value?.trim() ?? '';
+  return text && !/[.!?…][»”’"')\]]*$/u.test(text) ? text + '.' : text;
+}
+
+export function formatReportReason(reason: Reason | null | undefined): string {
+  return [formatReportSentence(reason?.message), formatReportSentence(reason?.cannot_conclude)]
+    .filter(Boolean)
+    .join(' ');
+}
 
 export function isReportScore(value: unknown): value is number | null {
   return (

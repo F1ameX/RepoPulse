@@ -1,5 +1,7 @@
 import type { Dependency, MetricId, SourceState } from '@/types';
 import { STATUS_LABELS } from '@/lib/metricFormatting';
+import { formatReportReason } from '@/lib/reportPresentation';
+import { MetadataList } from './MetadataList';
 import styles from './Analysis.module.css';
 
 function sourceSampleText(source: SourceState): string {
@@ -8,6 +10,14 @@ function sourceSampleText(source: SourceState): string {
   if (collected === null) return `Всего: ${total}; полученное количество неизвестно`;
   if (total === null) return `Получено: ${collected}; полный объём неизвестен`;
   return `Получено: ${collected} из ${total}`;
+}
+
+function sourceFields(source: SourceState): [string, string][] {
+  return [
+    ['Источник', source.source],
+    ['Область', source.scope],
+    ['Состояние', STATUS_LABELS[source.status]],
+  ];
 }
 
 const VERSION_SOURCE_LABELS: Record<string, string> = {
@@ -67,15 +77,10 @@ export function SecurityDetails({
     <>
       {linkedSources.map((source) => (
         <div className={styles.metricSource} key={`${source.source}/${source.scope}`}>
-          <div>
-            <strong>Источник:</strong> {source.source} · {source.scope}:{' '}
-            {STATUS_LABELS[source.status]}
-          </div>
+          <MetadataList fields={sourceFields(source)} />
           <div className={styles.hint}>{sourceSampleText(source)}</div>
           {source.reason && (
-            <div className={styles.naReason}>
-              {source.reason.message}. {source.reason.cannot_conclude}
-            </div>
+            <div className={styles.naReason}>{formatReportReason(source.reason)}</div>
           )}
         </div>
       ))}
@@ -88,20 +93,13 @@ export function SecurityDetails({
             const items = (dependencies ?? []).filter((item) => item.ecosystem === ecosystem);
             return (
               <div className={styles.securityEcosystem} key={ecosystem}>
-                <div className={styles.sourceSummary}>
-                  <strong>{ecosystem}</strong>
-                  {source && <span className={styles.hint}>{STATUS_LABELS[source.status]}</span>}
-                </div>
+                <strong>{ecosystem}</strong>
                 {source ? (
                   <>
-                    <span className={styles.hint}>
-                      Источник {source.source} · {source.scope}
-                    </span>
+                    <MetadataList fields={sourceFields(source)} />
                     <span className={styles.hint}>{sourceSampleText(source)}</span>
                     {source.reason && (
-                      <span className={styles.naReason}>
-                        {source.reason.message}. {source.reason.cannot_conclude}
-                      </span>
+                      <span className={styles.naReason}>{formatReportReason(source.reason)}</span>
                     )}
                   </>
                 ) : (
@@ -129,11 +127,16 @@ export function SecurityDetails({
                               className={styles.dependencyOrigin}
                               key={`${origin.manifest_path}/${origin.version_source}`}
                             >
-                              <span>
-                                Манифест: {origin.manifest_path} · источник версии:{' '}
-                                {VERSION_SOURCE_LABELS[origin.version_source] ??
-                                  origin.version_source}
-                              </span>
+                              <MetadataList
+                                fields={[
+                                  ['Манифест', origin.manifest_path],
+                                  [
+                                    'Источник версии',
+                                    VERSION_SOURCE_LABELS[origin.version_source] ??
+                                      origin.version_source,
+                                  ],
+                                ]}
+                              />
                               {isDeclaredVersion(origin.version_source) && (
                                 <div className={styles.hint}>
                                   Версия объявлена в манифесте; фактический граф сборки не
@@ -156,20 +159,13 @@ export function SecurityDetails({
             );
           })}
           <div className={styles.securityEcosystem}>
-            <div className={styles.sourceSummary}>
-              <strong>Запросы OSV</strong>
-              {osvSource && <span className={styles.hint}>{STATUS_LABELS[osvSource.status]}</span>}
-            </div>
+            <strong>Запросы OSV</strong>
             {osvSource ? (
               <>
-                <span className={styles.hint}>
-                  Источник {osvSource.source} · {osvSource.scope}
-                </span>
+                <MetadataList fields={sourceFields(osvSource)} />
                 <span className={styles.hint}>{sourceSampleText(osvSource)}</span>
                 {osvSource.reason && (
-                  <span className={styles.naReason}>
-                    {osvSource.reason.message}. {osvSource.reason.cannot_conclude}
-                  </span>
+                  <span className={styles.naReason}>{formatReportReason(osvSource.reason)}</span>
                 )}
               </>
             ) : (

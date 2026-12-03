@@ -8,6 +8,7 @@ import {
   notifySessionChanged,
 } from '@/lib/authNavigation';
 import { AuthContext } from './AuthContext';
+import { clearHistoryView } from '@/lib/historyView';
 
 function rememberLogoutPending(pending: boolean) {
   try {
@@ -46,11 +47,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { account: current } = await authService.getSessionContext(request.signal);
         if (request.signal.aborted) return;
         const remaining = current ? Date.parse(current.expires_at) - Date.now() : 0;
+        if (remaining <= 0) clearHistoryView();
         setAccount(remaining > 0 ? current : null);
         setExpired((previous) => (current ? remaining <= 0 : previous));
         if (remaining > 0) {
           expiry = setTimeout(
             () => {
+              clearHistoryView();
               setAccount(null);
               setExpired(true);
               void check();
@@ -60,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         if (request.signal.aborted) return;
+        clearHistoryView();
         setAccount(null);
         if (error instanceof ApiError && error.code === 'SESSION_EXPIRED') setExpired(true);
       } finally {
@@ -70,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState !== 'hidden') void check();
     };
     const changed = () => {
+      clearHistoryView();
       setAccount(null);
       setRevision((value) => value + 1);
       void check();
@@ -95,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     if (pendingLogout.current) return false;
     pendingLogout.current = true;
+    clearHistoryView();
     setAccount(null);
     setLogoutState('pending');
     rememberLogoutPending(true);

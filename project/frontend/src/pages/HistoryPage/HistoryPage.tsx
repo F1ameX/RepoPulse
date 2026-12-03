@@ -1,86 +1,181 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { Button, Message } from '@/components';
+import { SkeletonRows } from '@/components/SkeletonRows';
 import { useAuth } from '@/components/Auth/AuthContext';
 import { GuestAction } from '@/components/Auth/GuestAction';
 import { ButtonLink } from '@/components/Button/ButtonLink';
 import { PageLayout } from '@/components/Page/PageLayout';
 import pageStyles from '@/components/Page/Page.module.css';
 import { formatUtc, isSessionError } from '@/lib/analysisView';
+import { roundHalfUp } from '@/lib/metricFormatting';
+import {
+  clearHistoryView,
+  readHistoryView,
+  saveHistoryView,
+  type HistoryView,
+} from '@/lib/historyView';
 import { ApiError } from '@/services/api';
 import { repositoryService } from '@/services/repositoryService';
-import type { HistoryPage as HistoryResult } from '@/types';
 import styles from './HistoryPage.module.css';
 
-function HistoryList() {
-  const [page, setPage] = useState<HistoryResult | null>(null);
-  const [cursor, setCursor] = useState<string | undefined>();
-  const [attempt, setAttempt] = useState(0);
-  const [errorCode, setErrorCode] = useState('');
-  useEffect(() => {
-    const request = new AbortController();
-    void repositoryService.listReports(cursor, request.signal).then(
-      (result) => {
-        if (!request.signal.aborted) setPage(result);
-      },
-      (failure: unknown) => {
-        if (request.signal.aborted) return;
-        setPage(null);
-        setErrorCode(failure instanceof ApiError ? failure.code : 'NETWORK_ERROR');
-      },
-    );
-    return () => request.abort();
-  }, [cursor, attempt]);
+function HistoryList({
+  context,
+  restore,
+  onExpired,
+}: {
+  context: string;
+  restore: boolean;
+  onExpired: () => void;
+}) {
+  const [view, setView] = useState<HistoryView | null>(() =>
+    restore ? readHistoryView(context) : null,
+  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const current = useRef(view);
+  const request = useRef<AbortController | null>(null);
+  const active = useRef(false);
+  const restoredPosition = useRef(view?.scrollY ?? 0);
+  const cursors = useRef(new Set<string>());
 
-  if (isSessionError(errorCode)) return <HistorySignIn expired />;
-  if (errorCode)
-    return (
-      <>
-        <Message variant="warning">
-          {errorCode === 'NOT_IMPLEMENTED'
-            ? 'История отчётов пока недоступна'
-            : 'Не удалось загрузить историю'}
-        </Message>
-        <div className={styles.actions}>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setErrorCode('');
-              setAttempt(attempt + 1);
-            }}
-          >
-            Повторить загрузку
-          </Button>
-        </div>
-      </>
-    );
-  if (!page) return <Message variant="info">Загружаем историю</Message>;
+  const rememberPosition = useCallback(() => {
+    if (!current.current || !readHistoryView(context)) return;
+    current.current = { ...current.current, scrollY: window.scrollY };
+    saveHistoryView(context, current.current);
+  }, [context]);
+
+  const load = useCallback(
+    async (refresh = false) => {
+      if (request.current) return;
+      const controller = new AbortController();
+      request.current = controller;
+      const cursor = refresh ? undefined : (current.current?.nextCursor ?? undefined);
+      if (refresh) {
+        clearHistoryView();
+        cursors.current.clear();
+        current.current = null;
+        setView(null);
+      }
+      setPending(true);
+      setError(false);
+      try {
+        const page = await repositoryService.listReports(cursor, controller.signal);
+        if (!active.current || controller.signal.aborted) return;
+        if (
+          page.next_cursor &&
+          (page.next_cursor === cursor || cursors.current.has(page.next_cursor))
+        ) {
+          throw new Error('Invalid history cursor');
+        }
+        if (cursor) cursors.current.add(cursor);
+        const previous = current.current?.items ?? [];
+        const ids = new Set(previous.map((item) => item.report_id));
+        const next = {
+          items: [...previous, ...page.items.filter((item) => !ids.has(item.report_id))],
+          nextCursor: page.next_cursor,
+          scrollY: refresh ? 0 : window.scrollY,
+        };
+        current.current = next;
+        saveHistoryView(context, next);
+        setView(next);
+      } catch (failure) {
+        if (!active.current || controller.signal.aborted) return;
+        if (
+          failure instanceof ApiError &&
+          (isSessionError(failure.code) || failure.code === 'FORBIDDEN')
+        ) {
+          clearHistoryView();
+          current.current = null;
+          onExpired();
+        } else setError(true);
+      } finally {
+        if (request.current === controller) {
+          request.current = null;
+          if (active.current) setPending(false);
+        }
+      }
+    },
+    [context, onExpired],
+  );
+
+  useEffect(() => {
+    active.current = true;
+    if (!current.current) void load();
+    window.addEventListener('scroll', rememberPosition, { passive: true });
+    return () => {
+      active.current = false;
+      request.current?.abort();
+      request.current = null;
+      rememberPosition();
+      window.removeEventListener('scroll', rememberPosition);
+    };
+  }, [load, rememberPosition]);
+
+  useLayoutEffect(() => {
+    if (restoredPosition.current > 0) window.scrollTo(0, restoredPosition.current);
+  }, []);
+
   return (
     <>
-      {page.items.length ? (
-        <ul>
-          {page.items.map((report) => (
-            <li key={report.report_id}>
-              <Link to={`/report/${report.report_id}`}>
-                {report.repository.owner}/{report.repository.name}
-              </Link>
-              {' · '}
-              {formatUtc(report.completed_at)}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>Сохранённых отчётов пока нет</p>
+      <div className={styles.actions}>
+        <Button variant="secondary" disabled={pending} onClick={() => void load(true)}>
+          Обновить историю
+        </Button>
+        <ButtonLink to="/">Новый анализ</ButtonLink>
+      </div>
+      {view && view.items.length > 0 && (
+        <table className={`${styles.table} stateEnter`} aria-label="Сохранённые отчёты">
+          <thead>
+            <tr>
+              <th scope="col">Репозиторий</th>
+              <th scope="col">Дата сохранения (UTC)</th>
+              <th scope="col">Score</th>
+              <th scope="col">Данные</th>
+            </tr>
+          </thead>
+          <tbody>
+            {view.items.map((report) => (
+              <tr key={report.report_id}>
+                <th scope="row">
+                  <Link to={`/report/${report.report_id}`} onClick={rememberPosition}>
+                    {report.repository.owner}/{report.repository.name}
+                  </Link>
+                </th>
+                <td>{formatUtc(report.completed_at)}</td>
+                <td className={styles.score}>
+                  {report.overall_score === null
+                    ? 'Не рассчитан'
+                    : roundHalfUp(report.overall_score, 1).replace('.', ',')}
+                </td>
+                <td>{report.partial ? 'Частичные данные' : 'Без ограничений по данным'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
-      {page.next_cursor && (
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setPage(null);
-            setCursor(page.next_cursor ?? undefined);
-          }}
+      {view && !view.items.length && <p className="stateEnter">Сохранённых отчётов пока нет</p>}
+      {pending && (
+        <>
+          <Message variant="info">{view ? 'Загружаем ещё отчёты' : 'Загружаем историю'}</Message>
+          <SkeletonRows compact={!!view} />
+        </>
+      )}
+      {error && (
+        <Message
+          variant="warning"
+          actions={
+            <Button variant="secondary" onClick={() => void load()}>
+              Повторить загрузку
+            </Button>
+          }
         >
-          Следующая страница
+          {view ? 'Не удалось загрузить следующую порцию отчётов' : 'Не удалось загрузить историю'}
+        </Message>
+      )}
+      {view?.nextCursor && !error && (
+        <Button variant="secondary" disabled={pending} onClick={() => void load()}>
+          Показать ещё
         </Button>
       )}
     </>
@@ -89,26 +184,34 @@ function HistoryList() {
 
 function HistorySignIn({ expired }: { expired?: boolean }) {
   return (
-    <>
-      <Message variant="warning">
-        {expired ? 'Сессия истекла. Войдите снова' : 'Войдите, чтобы открыть историю отчётов'}
-      </Message>
-      <div className={styles.actions}>
-        <ButtonLink to="/login" variant="secondary" state={{ expired }}>
-          Войти
-        </ButtonLink>
-        <ButtonLink to="/register" variant="secondary">
-          Зарегистрироваться
-        </ButtonLink>
-        <GuestAction />
-      </div>
-    </>
+    <Message
+      variant="warning"
+      actions={
+        <>
+          <ButtonLink to="/login" variant="secondary" state={{ expired }}>
+            Войти
+          </ButtonLink>
+          <ButtonLink to="/register" variant="secondary">
+            Зарегистрироваться
+          </ButtonLink>
+          <GuestAction />
+        </>
+      }
+    >
+      {expired ? 'Сессия истекла. Войдите снова' : 'Войдите, чтобы открыть историю отчётов'}
+    </Message>
   );
 }
 
 export default function HistoryPage() {
+  const location = useLocation();
+  const navigationType = useNavigationType();
   const auth = useAuth();
-  const login = auth?.account?.login;
+  const context = JSON.stringify([auth?.account, auth?.revision]);
+  const [denied, setDenied] = useState<string | null>(null);
+  const onExpired = useCallback(() => setDenied(context), [context]);
+  const expired = auth?.expired || denied === context;
+  const login = !expired && auth?.account?.login;
   return (
     <PageLayout>
       <h1 className={pageStyles.title}>{login || 'История отчётов'}</h1>
@@ -116,10 +219,15 @@ export default function HistoryPage() {
       <div className={styles.content}>
         {auth?.checking ? (
           <Message variant="info">Проверяем сессию</Message>
-        ) : auth?.account ? (
-          <HistoryList key={JSON.stringify(auth.account)} />
+        ) : auth?.account && !expired ? (
+          <HistoryList
+            key={`${context}/${location.key}`}
+            context={context}
+            restore={navigationType === 'POP' || location.state?.restoreHistory === true}
+            onExpired={onExpired}
+          />
         ) : (
-          <HistorySignIn expired={auth?.expired} />
+          <HistorySignIn expired={expired} />
         )}
       </div>
     </PageLayout>

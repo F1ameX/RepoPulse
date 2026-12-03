@@ -6,6 +6,7 @@ import type {
   AnalysisStatus,
   HistoryPage,
   Report,
+  ReportSummary,
 } from '@/types';
 
 export type {
@@ -44,6 +45,51 @@ function parseValidatedRepository(data: unknown): ValidatedRepository {
     throw new ApiError('REPOSITORY_CHECK_FAILED', 'Не удалось проверить доступность репозитория');
   }
   return value as ValidatedRepository;
+}
+
+function parseHistoryPage(data: unknown): HistoryPage {
+  const page = data as Partial<HistoryPage> | null;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (
+    !page ||
+    !Array.isArray(page.items) ||
+    page.items.length > 20 ||
+    !(
+      page.next_cursor === null ||
+      (typeof page.next_cursor === 'string' && page.next_cursor.length > 0)
+    )
+  ) {
+    throw new ApiError('INVALID_HISTORY', 'Не удалось загрузить историю');
+  }
+  const items = page.items.map((item: ReportSummary) => {
+    if (
+      !item ||
+      typeof item.report_id !== 'string' ||
+      !uuid.test(item.report_id) ||
+      typeof item.completed_at !== 'string' ||
+      !Number.isFinite(Date.parse(item.completed_at)) ||
+      typeof item.partial !== 'boolean' ||
+      !(
+        item.overall_score === null ||
+        (typeof item.overall_score === 'number' &&
+          Number.isFinite(item.overall_score) &&
+          item.overall_score >= 0 &&
+          item.overall_score <= 100)
+      )
+    ) {
+      throw new ApiError('INVALID_HISTORY', 'Не удалось загрузить историю');
+    }
+    try {
+      parseValidatedRepository({ repository: item.repository, moved_from: null });
+    } catch {
+      throw new ApiError('INVALID_HISTORY', 'Не удалось загрузить историю');
+    }
+    return item;
+  });
+  if (new Set(items.map((item) => item.report_id)).size !== items.length) {
+    throw new ApiError('INVALID_HISTORY', 'Не удалось загрузить историю');
+  }
+  return { items, next_cursor: page.next_cursor };
 }
 
 export const repositoryService = {
@@ -92,6 +138,6 @@ export const repositoryService = {
       timeout: 15_000,
       signal,
     });
-    return data;
+    return parseHistoryPage(data);
   },
 };

@@ -8,6 +8,7 @@ import {
   roundHalfUp,
   STATUS_LABELS,
 } from '@/lib/metricFormatting';
+import { formatReportReason } from '@/lib/reportPresentation';
 import { EvidenceList } from './EvidenceList';
 import { SecurityDetails } from './SecurityDetails';
 import styles from './Analysis.module.css';
@@ -85,9 +86,7 @@ export function MetricDetails({
           : formatRawValue(input.id, input.raw_value);
   const showUnit = !isUnavailable && !!unit && !displayRaw.endsWith('%');
 
-  const reason = input.reason
-    ? { specific: input.reason.message, general: input.reason.cannot_conclude }
-    : null;
+  const reason = formatReportReason(input.reason);
 
   const evidenceLimit = input.id === 'TEST_PRESENCE' ? 10 : undefined;
   const riskSources = input.id === 'SEC_VULN_RISK';
@@ -129,12 +128,14 @@ export function MetricDetails({
                     ? 'Результат сканирования'
                     : 'Исходное значение'}
             </span>
-            <span className={styles.metricValue}>{displayRaw}</span>
+            <span key={displayRaw} className={`${styles.metricValue} stateEnter`}>
+              {displayRaw}
+            </span>
             {showUnit && <span> {unit}</span>}
           </div>
           <div>
             <span className={styles.metricCaption}>Балл</span>
-            <span className={styles.metricValue}>
+            <span key={metric.normalized_score} className={`${styles.metricValue} stateEnter`}>
               {metric.normalized_score === null
                 ? input.status === 'complete' &&
                   input.raw_value === null &&
@@ -172,11 +173,7 @@ export function MetricDetails({
           </div>
         )}
 
-        {reason && (
-          <div className={styles.naReason}>
-            {reason.specific}. {reason.general}
-          </div>
-        )}
+        {reason && <div className={styles.naReason}>{reason}</div>}
         <div>
           <strong>Состояние:</strong> <span>{STATUS_LABELS[input.status]}</span>
         </div>

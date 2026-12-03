@@ -91,7 +91,7 @@ export function Message({
       role={isUrgent ? 'alert' : 'status'}
       className={cn(styles.message, styles[variant], className)}
     >
-      <div className={styles.body}>
+      <div key={variant} className={cn(styles.body, 'stateEnter')}>
         {renderedIcon}
         <span className={styles.text}>{children}</span>
       </div>

@@ -31,13 +31,9 @@ it.each([
   ['ai_invalid_response', 'Ответ AI не прошёл проверку'],
   ['ai_not_configured', 'AI-сервис не настроен'],
 ] as const)('shows a safe reason for %s', (reason, label) => {
-  render(
-    <RecommendationExplanation
-      explanation={{ ...explanation, fallback_reason: reason }}
-    />,
-  );
+  render(<RecommendationExplanation explanation={{ ...explanation, fallback_reason: reason }} />);
   expect(screen.getByText('Использовано стандартное объяснение')).toBeTruthy();
-  expect(screen.getByText(`· Причина: ${label}`)).toBeTruthy();
+  expect(screen.getByText('Причина').nextElementSibling?.textContent).toBe(label);
 });
 
 it('does not expose an unknown backend reason or raw diagnostic text', () => {

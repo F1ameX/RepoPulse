@@ -4,78 +4,64 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
-
 .description {
+  max-width: 660px;
   margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
-
-.description {
-  max-width: 720px;
-  color: var(--color-text-secondary);
-  font-size: 20px;
-  line-height: 1.5;
-}
-
 .form {
   width: 100%;
   max-width: 800px;
   min-width: 0;
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
-
 .label {
   display: block;
-  margin-bottom: 8px;
-  font-size: 14px;
+  margin-bottom: var(--space-2);
+  font-size: 13px;
   font-weight: 500;
   line-height: 20px;
 }
-
 .controls {
   display: flex;
   align-items: stretch;
-  gap: 12px;
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
 }
-
 .input {
   flex: 1;
   min-width: 0;
 }
-
 .input input {
-  height: 48px;
-  font-size: 16px;
+  height: 44px;
+  font-size: 14px;
 }
-
 .controls .submit {
   flex: 0 0 auto;
-  min-height: 48px;
-  padding: 8px 24px;
-  font-size: 16px;
-  line-height: 24px;
-}
-
-.hint {
-  margin: 8px 0 0;
-  color: var(--color-muted);
+  min-height: 44px;
+  padding: var(--space-2) 20px;
   font-size: 14px;
   line-height: 20px;
+}
+.hint {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
-
 .feedback {
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  margin-top: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
   overflow-wrap: anywhere;
 }
-
 .feedback:empty {
   display: none;
 }

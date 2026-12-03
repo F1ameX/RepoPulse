@@ -1,7 +1,8 @@
 import type { MouseEvent } from 'react';
 import { isKnownStatus, roundHalfUp, STATUS_LABELS } from '@/lib/metricFormatting';
-import { isReportCoverage } from '@/lib/reportPresentation';
+import { formatReportSentence, isReportCoverage } from '@/lib/reportPresentation';
 import type { Coverage, DataStatus, MetricInput, Reason, Sample, SourceState } from '@/types';
+import { MetadataList } from './MetadataList';
 import styles from './Analysis.module.css';
 
 type Target = { category: string; label: string; input: MetricInput };
@@ -24,12 +25,14 @@ function LimitationDetails({
   reason: Reason | null;
   sample: Sample;
 }) {
+  const message = formatReportSentence(reason?.message);
+  const cannotConclude = formatReportSentence(reason?.cannot_conclude);
   return (
     <>
       <div>{STATUS_LABELS[status]}</div>
-      <div>{reason?.message || 'Причина недоступности не определена'}</div>
+      <div>{message || 'Причина недоступности не определена'}</div>
       <div>{coverageText(sample)}</div>
-      {reason?.cannot_conclude && <div>{reason.cannot_conclude}</div>}
+      {cannotConclude && <div>{cannotConclude}</div>}
     </>
   );
 }
@@ -46,8 +49,8 @@ function MetricLink({ target }: { target: Target }) {
     metric.scrollIntoView?.({ block: 'start' });
   };
   return (
-    <a href={`#${anchor}`} onClick={reveal}>
-      {target.category} · {target.label}
+    <a className={styles.metadataLink} href={`#${anchor}`} onClick={reveal}>
+      <span className={styles.metadataLabel}>{target.category}</span> <span>{target.label}</span>
     </a>
   );
 }
@@ -101,9 +104,12 @@ export function ReportLimitations({
       order: affected.length ? targets.indexOf(affected[0]) : targets.length,
       node: (
         <li key={`${source.source}/${source.scope}`}>
-          <strong>
-            Источник: {source.source} · {source.scope}
-          </strong>
+          <MetadataList
+            fields={[
+              ['Источник', source.source],
+              ['Область', source.scope],
+            ]}
+          />
           <LimitationDetails {...source} />
           {affected.length > 0 && (
             <ul>
@@ -128,10 +134,14 @@ export function ReportLimitations({
     >
       <h2 className={styles.sectionTitle}>Ограничения анализа</h2>
       {isReportCoverage(coverage, 12) && (
-        <p>
-          Частичные данные: {coverage.partial} · Недоступно: {coverage.unavailable} · Неприменимо:{' '}
-          {coverage.not_applicable}
-        </p>
+        <MetadataList
+          className={styles.metadataBlock}
+          fields={[
+            ['Частичные данные', coverage.partial],
+            ['Недоступно', coverage.unavailable],
+            ['Неприменимо', coverage.not_applicable],
+          ]}
+        />
       )}
       {(incomplete || invalidSources || !isReportCoverage(coverage, 12)) && (
         <p role="alert">Не удалось загрузить все сведения об ограничениях</p>
@@ -140,9 +150,7 @@ export function ReportLimitations({
         !invalidSources &&
         isReportCoverage(coverage, 12) &&
         !metricEntries.length &&
-        !sourceEntries.length && (
-          <p>Ограничения по полученным данным не выявлены</p>
-        )}
+        !sourceEntries.length && <p>Ограничения по полученным данным не выявлены</p>}
       {entries.length > 0 && (
         <ul className={styles.limitations}>{entries.map(({ node }) => node)}</ul>
       )}

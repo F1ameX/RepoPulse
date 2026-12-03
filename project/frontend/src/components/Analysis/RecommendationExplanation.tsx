@@ -1,4 +1,5 @@
 import type { Explanation } from '@/types';
+import { MetadataList } from './MetadataList';
 import styles from './Analysis.module.css';
 
 const FALLBACK_REASON_LABELS: Record<string, string> = {
@@ -8,29 +9,21 @@ const FALLBACK_REASON_LABELS: Record<string, string> = {
   ai_not_configured: 'AI-сервис не настроен',
 };
 
-export function RecommendationExplanation({
-  explanation,
-}: {
-  explanation: Explanation;
-}) {
+export function RecommendationExplanation({ explanation }: { explanation: Explanation }) {
   const modeLabel =
     explanation.mode === 'ai_catalog_selection'
       ? 'Формулировка выбрана с помощью AI'
       : 'Использовано стандартное объяснение';
 
   const fallbackReason =
-    explanation.mode === 'deterministic_fallback' &&
-    explanation.fallback_reason
+    explanation.mode === 'deterministic_fallback' && explanation.fallback_reason
       ? FALLBACK_REASON_LABELS[explanation.fallback_reason]
       : undefined;
 
   return (
-    <p
-      className={styles.hint}
-      aria-label="Режим объяснения рекомендаций"
-    >
-      {modeLabel}
-      {fallbackReason && <span> · Причина: {fallbackReason}</span>}
-    </p>
+    <div className={styles.explanationMode} aria-label="Режим объяснения рекомендаций">
+      <p className={styles.hint}>{modeLabel}</p>
+      {fallbackReason && <MetadataList fields={[['Причина', fallbackReason]]} />}
+    </div>
   );
 }

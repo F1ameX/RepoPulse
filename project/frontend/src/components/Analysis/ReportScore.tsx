@@ -1,8 +1,9 @@
 import type { MouseEvent } from 'react';
 import { Button, Message } from '@/components';
 import { roundHalfUp } from '@/lib/metricFormatting';
-import { isReportCoverage, isReportScore } from '@/lib/reportPresentation';
+import { formatReportReason, isReportCoverage, isReportScore } from '@/lib/reportPresentation';
 import type { Report } from '@/types';
+import { ScoreMeter } from './ScoreMeter';
 import styles from './Analysis.module.css';
 
 export function ReportScore({ report, onReload }: { report: Report; onReload?: () => void }) {
@@ -38,7 +39,7 @@ export function ReportScore({ report, onReload }: { report: Report; onReload?: (
   };
 
   return (
-    <section className={styles.categoryList} aria-label="Repo Health Score">
+    <section id="report-score" className={styles.scoreSection} aria-label="Repo Health Score">
       <h2 className={styles.sectionTitle}>Repo Health Score</h2>
       {!valid ? (
         <Message
@@ -58,13 +59,19 @@ export function ReportScore({ report, onReload }: { report: Report; onReload?: (
           {score === null ? (
             <>
               <p>Недостаточно данных для общей оценки</p>
-              <p className={styles.naReason}>
-                {reason?.message}
-                {reason?.cannot_conclude && `. ${reason.cannot_conclude}`}
-              </p>
+              <p className={styles.naReason}>{formatReportReason(reason)}</p>
             </>
           ) : (
-            <p className={styles.overallScore}>{roundHalfUp(score, 1).replace('.', ',')} / 100</p>
+            <>
+              <p key={score} className={`${styles.overallScore} stateEnter`}>
+                {roundHalfUp(score, 1).replace('.', ',')} / 100
+              </p>
+              <ScoreMeter
+                className={styles.scoreMeter}
+                value={score}
+                label="Значение Repo Health Score"
+              />
+            </>
           )}
           {report.summary && <p>{report.summary}</p>}
           <p>

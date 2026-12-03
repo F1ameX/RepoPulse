@@ -57,3 +57,51 @@ it('does not strip .git twice from confirmed metadata', async () => {
     repositoryService.validateRepository('https://github.com/old/repo.git.git'),
   ).resolves.toEqual(data);
 });
+
+const historyItem = {
+  report_id: '00000000-0000-4000-8000-000000000001',
+  repository: valid.repository,
+  completed_at: '2026-12-01T10:00:00Z',
+  overall_score: 0,
+  partial: false,
+};
+
+it('reads history using the opaque cursor and preserves null, zero and partial', async () => {
+  const data = {
+    items: [
+      historyItem,
+      {
+        ...historyItem,
+        report_id: '00000000-0000-4000-8000-000000000002',
+        overall_score: null,
+        partial: true,
+      },
+    ],
+    next_cursor: 'opaque-token',
+  };
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ data });
+  const signal = new AbortController().signal;
+  await expect(repositoryService.listReports('previous-token', signal)).resolves.toEqual(data);
+  expect(get).toHaveBeenCalledWith('/reports', {
+    params: { cursor: 'previous-token' },
+    timeout: 15_000,
+    signal,
+  });
+});
+
+it.each([
+  null,
+  {},
+  { items: [], next_cursor: 0 },
+  { items: [historyItem] },
+  { items: [{ ...historyItem, overall_score: undefined }], next_cursor: null },
+  { items: [{ ...historyItem, overall_score: 101 }], next_cursor: null },
+  { items: [{ ...historyItem, partial: undefined }], next_cursor: null },
+  { items: [{ ...historyItem, completed_at: 'invalid' }], next_cursor: null },
+  { items: [{ ...historyItem, repository: null }], next_cursor: null },
+  { items: [historyItem, historyItem], next_cursor: null },
+  { items: Array.from({ length: 21 }, () => historyItem), next_cursor: null },
+])('rejects malformed history instead of displaying an empty success: %j', async (data) => {
+  vi.spyOn(api, 'get').mockResolvedValue({ data });
+  await expect(repositoryService.listReports()).rejects.toMatchObject({ code: 'INVALID_HISTORY' });
+});

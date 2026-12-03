@@ -268,7 +268,7 @@ it('показывает категории в порядке FR-09 и ведё�
   const limitations = within(screen.getByRole('region', { name: 'Ограничения анализа' }));
   expect(limitations.getByText('Получено 20; полный объём неизвестен')).toBeTruthy();
   expect(limitations.queryByText(/20%/)).toBeNull();
-  fireEvent.click(limitations.getByRole('link', { name: 'Тестирование · Наличие тестов' }));
+  fireEvent.click(limitations.getByRole('link', { name: 'Тестирование Наличие тестов' }));
   const target = document.getElementById('metric-TEST_PRESENCE');
   expect(target?.closest('details')?.open).toBe(true);
   expect(document.activeElement).toBe(target);
@@ -410,7 +410,7 @@ it('FR-10: CI run/attempt выводятся', () => {
       metric={makeMetric({ raw_value: 1, evidence: [{ ...base, run_id: '12345', attempt: 2 }] })}
     />,
   );
-  expect(screen.getByText(/Запуск CI: 12345\/2/)).toBeTruthy();
+  expect(screen.getByText('Запуск CI').nextElementSibling?.textContent).toBe('12345/2');
 });
 
 it('FR-10: dependency (ecosystem/package@version) выводится', () => {
@@ -474,7 +474,7 @@ it('FR-10: vulnerability_id выводится', () => {
       })}
     />,
   );
-  expect(screen.getByText(/Уязвимость: CVE-2024-1234/)).toBeTruthy();
+  expect(screen.getByText('Уязвимость').nextElementSibling?.textContent).toBe('CVE-2024-1234');
 });
 
 it('FR-10: секрет не показывает run/dependency/vulnerability', () => {
@@ -515,18 +515,13 @@ it('FR-10: секрет не показывает run/dependency/vulnerability',
       })}
     />,
   );
-  expect(screen.queryByText(/Запуск CI:/)).toBeNull();
+  expect(screen.queryByText('Запуск CI')).toBeNull();
   expect(screen.queryByText(/lodash/)).toBeNull();
-  expect(screen.queryByText(/Уязвимость:/)).toBeNull();
+  expect(screen.queryByText('Уязвимость')).toBeNull();
   expect(screen.getByText('aws_key')).toBeTruthy();
   expect(screen.getByText('src/index.ts')).toBeTruthy();
   expect(document.body.textContent?.split('src/index.ts')).toHaveLength(2);
-  expect(
-    screen.getByText((_, element) =>
-      element?.tagName === 'SPAN' &&
-     element.textContent?.trim() === 'Ревизия: abc123'
-   )
-  ).toBeTruthy();
+  expect(screen.getByText('Ревизия').nextElementSibling?.textContent).toBe('abc123');
 });
 
 it('FR-10: пустой evidence при reason: null → «причина не указана»', () => {
@@ -572,7 +567,10 @@ it('FR-10: sources collapse independently and TEST_PRESENCE keeps its 10-path li
   fireEvent.click(summary);
   expect(sources?.open).toBe(true);
   expect(screen.getAllByRole('listitem')).toHaveLength(10);
-  expect(screen.getAllByText(/источник: git/)).toHaveLength(10);
+  const sourceTerms = screen.getAllByText('Источник', { selector: 'dt' });
+  expect(sourceTerms.map((term) => term.nextElementSibling?.textContent)).toEqual(
+    Array(10).fill('git'),
+  );
   expect(screen.getByText(/Показано 10 из 15/)).toBeTruthy();
   fireEvent.click(summary);
   expect(sources?.open).toBe(false);
@@ -636,7 +634,6 @@ it('FR-13: отсутствующий category.status → ошибка в кар
   render(<CategoryCard category={category} />);
   expect(screen.getByRole('alert').textContent).toMatch(/отсутствует состояние полноты данных/i);
 });
-
 
 it('FR-13/FR-22: security keeps coverage and dependencies inside the relevant metric details', () => {
   const reason = {
@@ -784,14 +781,18 @@ it('FR-13/FR-22: security keeps coverage and dependencies inside the relevant me
   expect(packageName.closest('summary')).toBeNull();
   expect(packageName.closest('details')).toBe(npmToggle.closest('details'));
   expect(packageName.parentElement?.querySelector('details')).toBeNull();
-  expect(within(packageName.parentElement!).getByText(/Манифест: package-lock\.json/)).toBeTruthy();
+  const packageDetails = within(packageName.parentElement!);
+  expect(packageDetails.getByText('package-lock.json').previousElementSibling?.textContent).toBe(
+    'Манифест',
+  );
   expect(mavenToggle.closest('details')?.open).toBe(false);
-  expect(screen.getByText(/secret_history: Частичные данные/)).toBeTruthy();
+  const secretSource = screen.getByText('secret_history').closest('dl')!;
+  expect(within(secretSource).getByText('Частичные данные')).toBeTruthy();
   expect(screen.getByText(/Запросы OSV/)).toBeTruthy();
   expect(screen.getByText(/dependencies_maven/)).toBeTruthy();
   expect(screen.getByText(/org.example:sample@1.2.3/)).toBeTruthy();
-  expect(screen.getByText(/Манифест: package-lock\.json/)).toBeTruthy();
-  expect(screen.getByText(/Манифест: packages\/web\/package\.json/)).toBeTruthy();
+  expect(screen.getByText('package-lock.json')).toBeTruthy();
+  expect(screen.getByText('packages/web/package.json')).toBeTruthy();
   expect(
     screen.getAllByText(/Версия объявлена в манифесте; фактический граф сборки не подтверждён/)
       .length,
@@ -801,7 +802,9 @@ it('FR-13/FR-22: security keeps coverage and dependencies inside the relevant me
   expect(screen.getByText('config/app.yml')).toBeTruthy();
   expect(screen.getByText('abc123')).toBeTruthy();
   expect(screen.queryByText('DO_NOT_RENDER_SECRET_VALUE')).toBeNull();
-  expect(screen.getAllByText(/Наличие конфигурации не подтверждает успешный запуск SAST/).length).toBeGreaterThan(0);
+  expect(
+    screen.getAllByText(/Наличие конфигурации не подтверждает успешный запуск SAST/).length,
+  ).toBeGreaterThan(0);
   fireEvent.click(npmToggle);
   expect(npmToggle.closest('details')?.open).toBe(false);
   fireEvent.click(sourceToggle);
@@ -809,12 +812,9 @@ it('FR-13/FR-22: security keeps coverage and dependencies inside the relevant me
   expect(categoryDetails?.open).toBe(true);
 });
 
-
 it('shows dimensionless risk without an internal unit label', () => {
   render(
-    <MetricDetails
-      metric={makeMetric({ id: 'SEC_VULN_RISK', raw_value: 15, unit: 'risk' })}
-    />,
+    <MetricDetails metric={makeMetric({ id: 'SEC_VULN_RISK', raw_value: 15, unit: 'risk' })} />,
   );
   expect(screen.getByText('Риск')).toBeTruthy();
   expect(screen.getByText('15')).toBeTruthy();
@@ -824,13 +824,16 @@ it('shows dimensionless risk without an internal unit label', () => {
 it('does not append secret_scan or claim no matches when the scan result is unknown', () => {
   render(
     <MetricDetails
-      metric={makeMetric({
-        id: 'SEC_SECRETS',
-        raw_value: null,
-        unit: 'secret_scan',
-        status: 'partial',
-        evidence_total: null,
-      }, { normalized_score: null })}
+      metric={makeMetric(
+        {
+          id: 'SEC_SECRETS',
+          raw_value: null,
+          unit: 'secret_scan',
+          status: 'partial',
+          evidence_total: null,
+        },
+        { normalized_score: null },
+      )}
     />,
   );
   expect(screen.getByText('Результат сканирования')).toBeTruthy();
