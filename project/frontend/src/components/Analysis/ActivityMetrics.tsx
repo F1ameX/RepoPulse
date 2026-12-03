@@ -1,5 +1,6 @@
 import type { DataStatus, Evidence, Metric, MetricId, MetricInput, Reason, Report } from '@/types';
 import { formatUtc } from '@/lib/analysisView';
+import { formatReportReason, formatReportSentence } from '@/lib/reportPresentation';
 import styles from './Analysis.module.css';
 
 const TARGET_METRICS: MetricId[] = ['ACT_COMMIT_FREQ', 'ACT_DAYS_SINCE_LAST', 'ACT_TREND'];
@@ -151,13 +152,7 @@ function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
 
   const displayRaw = isUnavailable ? 'N/A' : formatRawValue(input.id, input.raw_value);
 
-  const reason =
-    isUnavailable && input.reason
-      ? {
-          specific: input.reason.message,
-          general: input.reason.cannot_conclude,
-        }
-      : null;
+  const reason = isUnavailable ? formatReportReason(input.reason) : '';
 
   return (
     <div className={styles.metricRow}>
@@ -180,11 +175,7 @@ function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
             </span>
           </div>
         </div>
-        {reason && (
-          <div className={styles.naReason}>
-            {reason.specific}. {reason.general}
-          </div>
-        )}
+        {reason && <div className={styles.naReason}>{reason}</div>}
         <div>
           <strong>Состояние:</strong> <span>{STATUS_LABELS[input.status] ?? input.status}</span>
         </div>
@@ -251,7 +242,9 @@ export function ActivityMetrics({ report }: { report: Report }) {
       <h2 className={styles.sectionTitle}>Активность репозитория</h2>
       {activityCategory.status === 'unavailable' && activityCategory.reason && (
         <p className={styles.sectionWarning} role="status">
-          {activityCategory.reason.cannot_conclude || activityCategory.reason.message}
+          {formatReportSentence(
+            activityCategory.reason.cannot_conclude || activityCategory.reason.message,
+          )}
         </p>
       )}
       <dl className={styles.fields}>

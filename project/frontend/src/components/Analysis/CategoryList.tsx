@@ -73,7 +73,7 @@ export function CategoryList({ report, onReload }: { report: Report; onReload?: 
 
   return (
     <>
-      <section aria-label="Категории отчёта" className={styles.categoryList}>
+      <section id="report-categories" aria-label="Категории отчёта" className={styles.categoryList}>
         <h2 className={styles.sectionTitle}>Категории</h2>
         {categories.map(({ id, title, category }) =>
           category ? (

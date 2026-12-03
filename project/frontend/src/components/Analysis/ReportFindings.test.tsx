@@ -202,11 +202,10 @@ it('reveals the matching metric in the same report', () => {
       <ReportFindings report={data} />
     </>,
   );
-  fireEvent.click(
-    within(screen.getByRole('region', { name: 'Проблемы' })).getAllByRole('link', {
-      name: 'Показать основание',
-    })[0],
-  );
+  const link = within(screen.getByRole('region', { name: 'Проблемы' })).getAllByRole('link', {
+    name: 'Показать основание',
+  })[0];
+  fireEvent.click(link);
   expect(document.querySelector('details')?.open).toBe(true);
   expect(document.querySelector<HTMLDetailsElement>('details[data-evidence]')?.open).toBe(true);
   expect(document.activeElement?.id).toBe('metric-DOC_README');
@@ -232,6 +231,11 @@ it('renders markup as text and only opens HTTPS evidence without credentials', (
   metric.input.evidence = [evidence];
   data.findings[0].evidence_ids = [evidence.id];
   const view = render(<ReportFindings report={data} />);
+  const summary = screen.getByText('Источники', { selector: 'summary' });
+  const details = summary.closest('details');
+  expect(details?.open).toBe(false);
+  fireEvent.click(summary);
+  expect(details?.open).toBe(true);
   expect(screen.getByText(evidence.description)).toBeTruthy();
   expect(document.querySelector('img, script')).toBeNull();
   expect(screen.queryByRole('link', { name: '[ссылка]' })).toBeNull();
@@ -243,6 +247,15 @@ it('renders markup as text and only opens HTTPS evidence without credentials', (
   view.rerender(<ReportFindings report={data} />);
   expect(screen.getByRole('link', { name: '[ссылка]' }).getAttribute('target')).toBe('_blank');
   expect(screen.queryByText('Не удалось загрузить связанные основания')).toBeNull();
+  fireEvent.click(summary);
+  expect(details?.open).toBe(false);
+  const recommendation = within(screen.getByRole('region', { name: 'Рекомендации' }));
+  const link = recommendation
+    .getAllByRole('link', { name: 'Показать основание' })
+    .find((item) => item.getAttribute('href') === `#${details?.closest('li')?.id}`);
+  expect(link).toBeDefined();
+  fireEvent.click(link!);
+  expect(details?.open).toBe(true);
   data.findings[0].evidence_ids = ['missing'];
   view.rerender(<ReportFindings report={data} />);
   expect(screen.getByText('Не удалось загрузить связанные основания')).toBeTruthy();
@@ -376,7 +389,6 @@ it('links incomplete results to the limitations in this report', () => {
   expect(document.activeElement?.id).toBe('report-limitations');
 });
 
-
 it('FR-13/FR-22: renders OSV identity, unknown severity, Risk and declared Maven origin', () => {
   const data = report();
   const security = data.categories.find(({ id }) => id === 'security')!;
@@ -411,18 +423,20 @@ it('FR-13/FR-22: renders OSV identity, unknown severity, Risk and declared Maven
 
   expect(screen.getByText('GHSA-example')).toBeTruthy();
   expect(screen.getByText(/Maven\/junit:junit@4.13.2/)).toBeTruthy();
-  expect(screen.getByText('Уровень: Неизвестен')).toBeTruthy();
-  expect(screen.getByText('Риск:')).toBeTruthy();
-  expect(screen.getByText('1.75')).toBeTruthy();
-  expect(screen.getByText(/Манифест: pom.xml · Источник версии: Декларация Maven/)).toBeTruthy();
+  expect(screen.getByText('Уровень').nextElementSibling?.textContent).toBe('Неизвестен');
+  expect(screen.getByText('Риск').nextElementSibling?.textContent).toBe('1.75');
+  expect(screen.getByText('Манифест').nextElementSibling?.textContent).toBe('pom.xml');
+  expect(screen.getByText('Источник версии').nextElementSibling?.textContent).toBe(
+    'Декларация Maven',
+  );
   expect(screen.getByText(/фактический граф сборки не подтверждён/)).toBeTruthy();
 });
 
 it('FR-11/FR-13/FR-22: secret finding uses saved safe text and never renders secret evidence text', () => {
   const data = report();
-  const secretMetric = data.categories.find(({ id }) => id === 'security')!.metrics.find(
-    ({ input }) => input.id === 'SEC_SECRETS',
-  )!;
+  const secretMetric = data.categories
+    .find(({ id }) => id === 'security')!
+    .metrics.find(({ input }) => input.id === 'SEC_SECRETS')!;
   secretMetric.input.status = 'partial';
   secretMetric.input.evidence = [
     {
@@ -457,27 +471,23 @@ it('FR-11/FR-13/FR-22: secret finding uses saved safe text and never renders sec
 
   expect(screen.getByText('Потенциальный секрет')).toBeTruthy();
   expect(screen.getByText('Каталог: обнаружен потенциально чувствительный реквизит.')).toBeTruthy();
-  expect(
-    screen.getByText(
-      (_, element) =>
-        element?.tagName === 'P' &&
-        element.textContent?.includes('При подтверждении значения возможна компрометация доступа.') === true,
-    ),
-  ).toBeTruthy();
+  const consequence = screen.getByText(
+    'При подтверждении значения возможна компрометация доступа.',
+  );
+  expect(consequence.previousElementSibling?.textContent).toBe('Возможное последствие');
   expect(screen.getByText('suspicious_assignment')).toBeTruthy();
   expect(screen.getByText('config/app.yml')).toBeTruthy();
   expect(screen.getByText('abc123')).toBeTruthy();
   expect(screen.queryByText(/DO_NOT_RENDER_SECRET/)).toBeNull();
 });
 
-
 it('FR-11: not-applicable metric does not make otherwise complete checks partial', () => {
   const data = report();
   data.findings = [];
   data.recommendations = [];
-  const risk = data.categories.find(({ id }) => id === 'security')!.metrics.find(
-    ({ input }) => input.id === 'SEC_VULN_RISK',
-  )!;
+  const risk = data.categories
+    .find(({ id }) => id === 'security')!
+    .metrics.find(({ input }) => input.id === 'SEC_VULN_RISK')!;
   risk.input.status = 'not_applicable';
   risk.input.raw_value = null;
   risk.normalized_score = null;

@@ -14,6 +14,7 @@ import {
 } from '@/lib/reportFindings';
 import type { Finding, Report } from '@/types';
 import { EvidenceList } from './EvidenceList';
+import { MetadataList } from './MetadataList';
 import styles from './Analysis.module.css';
 import listStyles from './ReportFindings.module.css';
 
@@ -22,12 +23,21 @@ function ReportLink({ target, children }: { target: string; children: ReactNode 
     const element = document.getElementById(target);
     if (!element) return;
     event.preventDefault();
-    const details = element.closest('details');
-    if (details) details.open = true;
-    const sources = element.querySelector<HTMLDetailsElement>('details[data-evidence]');
-    if (sources) sources.open = true;
+    const disclosures = [
+      element.closest('details'),
+      element.querySelector<HTMLDetailsElement>('details[data-evidence]'),
+    ].filter((details): details is HTMLDetailsElement => details !== null && !details.open);
+    for (const details of disclosures) {
+      details.classList.add(styles.jumpOpen);
+      details.open = true;
+    }
     element.focus({ preventScroll: true });
     element.scrollIntoView?.({ block: 'start' });
+    if (disclosures.length) {
+      window.requestAnimationFrame(() => {
+        for (const details of disclosures) details.classList.remove(styles.jumpOpen);
+      });
+    }
   };
   return (
     <a href={`#${target}`} onClick={follow}>
@@ -90,12 +100,16 @@ function FindingEvidence({ finding, report }: { finding: Finding; report: Report
           secret_match_type: item.secret_match_type || 'Тип совпадения не определён',
         }))
       : evidence;
-  return (
+  const showVulnerabilities =
+    finding.rule_id === 'SEC_VULN_RISK' && finding.vulnerabilities.length > 0;
+  const risk =
+    metric &&
+    !['unavailable', 'not_applicable'].includes(metric.input.status) &&
+    metric.input.raw_value != null
+      ? String(metric.input.raw_value)
+      : 'Не рассчитан';
+  const details = (
     <>
-      {metric && <ReportLink target={`metric-${finding.rule_id}`}>Показать основание</ReportLink>}
-      {(!metric || evidence.length !== ids.length) && (
-        <p role="alert">Не удалось загрузить связанные основания</p>
-      )}
       <EvidenceList
         evidence={safeEvidence}
         limited={metric?.input.evidence_limited ?? false}
@@ -103,22 +117,12 @@ function FindingEvidence({ finding, report }: { finding: Finding; report: Report
         reason={metric?.input.reason ?? null}
         limit={finding.rule_id === 'TEST_PRESENCE' ? 10 : undefined}
         secret={finding.rule_id === 'SEC_SECRETS'}
+        showHeading={false}
       />
-      {finding.rule_id === 'SEC_VULN_RISK' && finding.vulnerabilities.length > 0 && (
+      {showVulnerabilities && (
         <>
-          {metric &&
-          !['unavailable', 'not_applicable'].includes(metric.input.status) &&
-          metric.input.raw_value !== null &&
-          metric.input.raw_value !== undefined ? (
-            <p>
-              <strong>Риск:</strong> {String(metric.input.raw_value)}
-            </p>
-          ) : (
-            <p>
-              <strong>Риск:</strong> не рассчитан
-            </p>
-          )}
-          <ul>
+          <MetadataList fields={[['Риск', risk]]} className={styles.metadataBlock} />
+          <ul className={styles.evidenceList}>
             {finding.vulnerabilities.map((item) => {
               const dependencies = Array.isArray(report.dependencies) ? report.dependencies : [];
               const dependency = dependencies.find(
@@ -141,23 +145,34 @@ function FindingEvidence({ finding, report }: { finding: Finding; report: Report
                 <li
                   key={`${item.vulnerability_id}/${item.ecosystem}/${item.package}/${item.version}`}
                 >
-                  <strong>{item.vulnerability_id}</strong> · {item.ecosystem}/{item.package}@
-                  {item.version}
-                  <div>
-                    Уровень:{' '}
-                    {item.severity
-                      ? VULNERABILITY_SEVERITY_LABELS[item.severity] ?? item.severity
-                      : 'Неизвестен'}
-                  </div>
+                  <strong>{item.vulnerability_id}</strong>
+                  <MetadataList
+                    fields={[
+                      ['Зависимость', `${item.ecosystem}/${item.package}@${item.version}`],
+                      [
+                        'Уровень',
+                        item.severity
+                          ? (VULNERABILITY_SEVERITY_LABELS[item.severity] ?? item.severity)
+                          : 'Неизвестен',
+                      ],
+                    ]}
+                  />
                   {origins.length === 0 && (
                     <div className={styles.hint}>
                       Сведения о манифесте и источнике версии недоступны.
                     </div>
                   )}
                   {origins.map((origin) => (
-                    <div key={`${origin.manifest_path}/${origin.version_source}`}>
-                      Манифест: {origin.manifest_path} · Источник версии:{' '}
-                      {versionSourceLabel(origin.version_source)}
+                    <div
+                      className={styles.dependencyOrigin}
+                      key={`${origin.manifest_path}/${origin.version_source}`}
+                    >
+                      <MetadataList
+                        fields={[
+                          ['Манифест', origin.manifest_path],
+                          ['Источник версии', versionSourceLabel(origin.version_source)],
+                        ]}
+                      />
                       {isDeclaredBuildVersion(origin.version_source) && (
                         <div className={styles.hint}>
                           Версия объявлена в манифесте; фактический граф сборки не подтверждён.
@@ -175,6 +190,25 @@ function FindingEvidence({ finding, report }: { finding: Finding; report: Report
             })}
           </ul>
         </>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      {metric && <ReportLink target={`metric-${finding.rule_id}`}>Показать основание</ReportLink>}
+      {(!metric || evidence.length !== ids.length) && (
+        <p role="alert">Не удалось загрузить связанные основания</p>
+      )}
+      {safeEvidence.length > 0 || showVulnerabilities ? (
+        <details className={styles.evidenceBlock} data-evidence>
+          <summary className={styles.evidenceSummary}>
+            {showVulnerabilities ? 'Источники и детали' : 'Источники'}
+          </summary>
+          {details}
+        </details>
+      ) : (
+        details
       )}
     </>
   );
@@ -228,8 +262,8 @@ export function ReportFindings({
     if (scope === 'partial') {
       return (
         <p>
-          По доступным результатам проблемы не обнаружены, но часть проверок неполная или недоступна;
-          отсутствие проблем не подтверждено.
+          По доступным результатам проблемы не обнаружены, но часть проверок неполная или
+          недоступна; отсутствие проблем не подтверждено.
         </p>
       );
     }
@@ -238,7 +272,7 @@ export function ReportFindings({
 
   return (
     <>
-      <section className={styles.categoryList} aria-label="Проблемы">
+      <section id="report-findings" className={styles.categoryList} aria-label="Проблемы">
         <h2 className={styles.sectionTitle}>Проблемы</h2>
         {findings.length > 0 && scope === 'error' && error('сведения о полноте списка')}
         {findingsValid && incomplete && limitations}
@@ -253,22 +287,23 @@ export function ReportFindings({
                 <h3>
                   {finding.rule_id === 'SEC_SECRETS' ? 'Потенциальный секрет' : finding.title}
                 </h3>
-                <p className={styles.hint}>
-                  {CATEGORY_LABELS[finding.category]} · Критичность —{' '}
-                  {SEVERITY_LABELS[finding.severity]}
-                </p>
+                <MetadataList
+                  fields={[
+                    ['Категория', CATEGORY_LABELS[finding.category]],
+                    ['Критичность', SEVERITY_LABELS[finding.severity]],
+                  ]}
+                />
                 {finding.rule_id === 'SEC_SECRETS' && (
                   <p>Действительность реквизитов не проверялась</p>
                 )}
                 <>
                   <p>{finding.description}</p>
-                  <p>
-                    <strong>Возможное последствие</strong> — {finding.possible_consequence}
-                  </p>
+                  <MetadataList
+                    className={styles.metadataProse}
+                    fields={[['Возможное последствие', finding.possible_consequence]]}
+                  />
                   {finding.rule_id === 'SEC_SECRETS' && (
-                    <p className={styles.hint}>
-                      Значение и исходная строка не отображаются.
-                    </p>
+                    <p className={styles.hint}>Значение и исходная строка не отображаются.</p>
                   )}
                 </>
                 <FindingEvidence finding={finding} report={report} />
@@ -290,7 +325,11 @@ export function ReportFindings({
           </ul>
         )}
       </section>
-      <section className={styles.categoryList} aria-label="Рекомендации">
+      <section
+        id="report-recommendations"
+        className={styles.categoryList}
+        aria-label="Рекомендации"
+      >
         <h2 className={styles.sectionTitle}>Рекомендации</h2>
         {recommendations.length > 0 && explanationMode}
         {recommendationsValid && incomplete && limitations}
@@ -309,16 +348,19 @@ export function ReportFindings({
                   tabIndex={-1}
                 >
                   <h3>{recommendation.title}</h3>
-                  <p className={styles.hint}>
-                    Приоритет — {PRIORITY_LABELS[recommendation.priority]} · Сложность —{' '}
-                    {COMPLEXITY_LABELS[recommendation.complexity]}
-                  </p>
-                  <p>
-                    <strong>Действие</strong> — {recommendation.action}
-                  </p>
-                  <p>
-                    <strong>Ожидаемая польза</strong> — {recommendation.expected_benefit}
-                  </p>
+                  <MetadataList
+                    fields={[
+                      ['Приоритет', PRIORITY_LABELS[recommendation.priority]],
+                      ['Сложность', COMPLEXITY_LABELS[recommendation.complexity]],
+                    ]}
+                  />
+                  <MetadataList
+                    className={styles.metadataProse}
+                    fields={[
+                      ['Действие', recommendation.action],
+                      ['Ожидаемая польза', recommendation.expected_benefit],
+                    ]}
+                  />
                   <p>{recommendation.explanation}</p>
                   {finding ? (
                     <ReportLink target={findingAnchor(finding.id)}>Показать основание</ReportLink>

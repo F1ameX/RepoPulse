@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authService } from '@/services/authService';
 import { ApiError } from '@/services/api';
@@ -96,6 +97,51 @@ it('renders the fetched report', async () => {
   expect(screen.getByRole('region', { name: 'Шапка отчёта' })).toBeTruthy();
 });
 
+it('returns from a recommendation link and a section jump in reverse order', async () => {
+  const fixture = JSON.parse(readFileSync('../../contracts/examples/report-partial.json', 'utf8'));
+  vi.spyOn(repositoryService, 'getReport').mockResolvedValue({ ...fixture, report_id: R1 });
+  let scrollY = 0;
+  vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+  const scrollTo = vi
+    .spyOn(window, 'scrollTo')
+    .mockImplementation((options: ScrollToOptions | number) => {
+      if (typeof options === 'object') scrollY = options.top ?? scrollY;
+    });
+  renderAt(`/report/${R1}`);
+
+  const nav = await screen.findByRole('navigation', { name: 'Разделы отчёта' });
+  const sectionLink = within(nav).getByRole('link', { name: 'Рекомендации' });
+  vi.spyOn(sectionLink, 'getBoundingClientRect').mockImplementation(
+    () => new DOMRect(0, 130 - scrollY, 100, 20),
+  );
+  const recommendations = screen.getByRole('region', { name: 'Рекомендации' });
+  const findingLink = within(recommendations).getByRole('link', { name: 'Показать основание' });
+  let findingLinkTop = 1050;
+  vi.spyOn(findingLink, 'getBoundingClientRect').mockImplementation(
+    () => new DOMRect(0, findingLinkTop - scrollY, 100, 20),
+  );
+  const returnLabel = 'Вернуться к предыдущему месту';
+  expect(screen.queryByRole('button', { name: returnLabel })).toBeNull();
+
+  fireEvent.click(sectionLink);
+  scrollY = 950;
+  fireEvent.scroll(window);
+  fireEvent.click(findingLink);
+  scrollY = 650;
+  findingLinkTop += 100;
+  fireEvent.scroll(window);
+
+  const back = await screen.findByRole('button', { name: returnLabel });
+  fireEvent.click(back);
+  expect(scrollTo).toHaveBeenLastCalledWith({ top: 1050 });
+  expect(document.activeElement).toBe(findingLink);
+  fireEvent.scroll(window);
+  fireEvent.click(back);
+  expect(scrollTo).toHaveBeenLastCalledWith({ top: 0 });
+  expect(document.activeElement).toBe(sectionLink);
+  expect(screen.queryByRole('button', { name: returnLabel })).toBeNull();
+});
+
 it('renders saved activity on a direct report visit and reload without starting an analysis', async () => {
   const getReport = vi.spyOn(repositoryService, 'getReport').mockResolvedValue({
     ...report,
@@ -169,7 +215,6 @@ it('N07: shows "Не удалось загрузить отчёт" with retry', 
   expect(screen.getByRole('button', { name: 'Повторить загрузку' })).toBeTruthy();
 });
 
-
 it('FR-03: starts a new explicit submission and keeps the previous report visible on failure', async () => {
   vi.spyOn(repositoryService, 'getReport').mockResolvedValue(report);
   const validate = vi.spyOn(repositoryService, 'validateRepository').mockResolvedValue({
@@ -207,7 +252,6 @@ it('FR-03: loading a report or revisiting it does not automatically create an an
   expect(create).not.toHaveBeenCalled();
 });
 
-
 it('FR-03: restores an uncertain submission after F5 without sending it automatically', async () => {
   vi.spyOn(repositoryService, 'getReport').mockResolvedValue(report);
   const create = vi.spyOn(repositoryService, 'createAnalysis');
@@ -227,4 +271,39 @@ it('FR-03: restores an uncertain submission after F5 without sending it automati
 
   expect(create).not.toHaveBeenCalled();
   expect(screen.getByRole('region', { name: 'Шапка отчёта' })).toBeTruthy();
+});
+
+it('retries reading the same saved report ID without starting an analysis', async () => {
+  const get = vi
+    .spyOn(repositoryService, 'getReport')
+    .mockRejectedValueOnce(new ApiError('NETWORK_ERROR', ''))
+    .mockResolvedValueOnce(report);
+  const create = vi.spyOn(repositoryService, 'createAnalysis');
+  renderAt(`/report/${R1}`);
+  fireEvent.click(await screen.findByRole('button', { name: 'Повторить загрузку' }));
+  await screen.findByText(A1);
+  expect(get.mock.calls.map(([id]) => id)).toEqual([R1, R1]);
+  expect(screen.getByText('29.10.2026 10:00:00 UTC')).toBeTruthy();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it('offers a guest login with the denied report as the return target without showing metadata', async () => {
+  vi.spyOn(repositoryService, 'getReport').mockRejectedValue(new ApiError('REPORT_NOT_FOUND', ''));
+  function LoginTarget() {
+    return <p>{useLocation().state?.returnTo}</p>;
+  }
+  render(
+    <MemoryRouter initialEntries={[`/report/${R1}`]}>
+      <Routes>
+        <Route path="/report/:id" element={<ReportPage />} />
+        <Route path="/login" element={<LoginTarget />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await screen.findByText('Отчёт недоступен');
+  expect(screen.getByRole('link', { name: 'Войти' }).getAttribute('href')).toBe('/login');
+  expect(screen.queryByText(A1)).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Шапка отчёта' })).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: 'Войти' }));
+  expect(screen.getByText(`/report/${R1}`)).toBeTruthy();
 });

@@ -79,7 +79,16 @@ it('uses saved coverage and links an incomplete Score to this report limitations
   );
   expect(screen.getByText('Рассчитано метрик: 1 из 12 (8,3%)')).toBeTruthy();
   expect(screen.getByText(/Оценка основана на неполных данных/)).toBeTruthy();
-  expect(screen.getByText(/Частичные данные: 0 · Недоступно: 11 · Неприменимо: 0/)).toBeTruthy();
+  const limitations = within(screen.getByRole('region', { name: 'Ограничения анализа' }));
+  expect(
+    limitations.getByText('Частичные данные', { selector: 'dt' }).nextElementSibling?.textContent,
+  ).toBe('0');
+  expect(
+    limitations.getByText('Недоступно', { selector: 'dt' }).nextElementSibling?.textContent,
+  ).toBe('11');
+  expect(
+    limitations.getByText('Неприменимо', { selector: 'dt' }).nextElementSibling?.textContent,
+  ).toBe('0');
   fireEvent.click(screen.getByRole('link', { name: 'Ограничения анализа' }));
   expect(document.activeElement?.id).toBe('report-limitations');
 });
@@ -133,11 +142,28 @@ it('keeps all five categories available when all metrics are not applicable', ()
   );
   const score = within(screen.getByRole('region', { name: 'Repo Health Score' }));
   expect(score.getByText('Недостаточно данных для общей оценки')).toBeTruthy();
-  expect(score.getByText('Нет применимых метрик')).toBeTruthy();
+  expect(score.getByText('Нет применимых метрик.')).toBeTruthy();
   expect(score.queryByText(/\/ 100/)).toBeNull();
   expect(score.queryByText(/Оценка основана на неполных данных/)).toBeNull();
-  expect(screen.getAllByText('Неприменимо')).toHaveLength(5);
+  const categories = within(screen.getByRole('region', { name: 'Категории отчёта' }));
+  expect(categories.getAllByText('Неприменимо')).toHaveLength(5);
   expect(screen.getAllByText('Показать основания')).toHaveLength(5);
+});
+
+it('adds missing sentence punctuation to the supplied reason only', () => {
+  const data = report();
+  data.overall_score = null;
+  data.overall_reason = {
+    code: 'missing',
+    message: 'Нет конкретных версий зависимостей для запроса OSV.',
+    cannot_conclude: 'Нельзя подтвердить отсутствие уязвимостей по непроверенным зависимостям',
+  };
+  render(<ReportScore report={data} />);
+  expect(
+    screen.getByText(
+      'Нет конкретных версий зависимостей для запроса OSV. Нельзя подтвердить отсутствие уязвимостей по непроверенным зависимостям.',
+    ),
+  ).toBeTruthy();
 });
 
 it.each([-1, 101, '0', undefined, NaN, Infinity])(

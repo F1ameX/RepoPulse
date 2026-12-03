@@ -6,11 +6,11 @@
   --color-secondary: #1a1613;
   --color-secondary-hover: #39312b;
   --color-text-secondary: #5e554d;
-  --color-muted: #756b62;
-  --color-border: rgb(26 22 19 / 12%);
+  --color-muted: #71665d;
+  --color-border: #ded7cf;
+  --color-control-border: #8c7f73;
   --color-primary: #ed792d;
   --color-focus: var(--color-secondary);
-
   --color-error: #ad3434;
   --color-error-bg: #fbefeb;
   --color-success: #276346;
@@ -19,22 +19,36 @@
   --color-warning-bg: #f8f0df;
   --color-info: var(--color-text-secondary);
   --color-info-bg: var(--color-raised);
-
-  --radius: 8px;
+  --radius: 6px;
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   --page-padding: 32px;
-  --content-width: 1200px;
+  --content-width: 1440px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --type-small: 12px;
+  --type-body: 14px;
+  --type-title: 28px;
+  --motion-feedback: 150ms;
+  --motion-enter: 220ms;
+  --motion-expand: 250ms;
+  --motion-stagger: 40ms;
+  --motion-offset: 6px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: var(--type-body);
   line-height: 1.5;
   color: var(--color-text);
-  background-color: var(--color-bg);
+  background: var(--color-bg);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+  scrollbar-color: #b4a89d var(--color-bg);
+  scrollbar-width: thin;
 }
 
 *,
@@ -42,17 +56,14 @@
 *::after {
   box-sizing: border-box;
 }
-
 body {
   margin: 0;
 }
-
 #root {
   min-height: 100svh;
   display: flex;
   flex-direction: column;
 }
-
 button,
 input,
 textarea,
@@ -60,19 +71,101 @@ select {
   font: inherit;
   color: inherit;
 }
-
+input,
+textarea {
+  caret-color: var(--color-secondary);
+}
 a {
   color: inherit;
-  text-underline-offset: 4px;
+  text-underline-offset: 3px;
   text-decoration-thickness: 1px;
 }
-
-a:focus-visible {
+a:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 4px;
   border-radius: 2px;
 }
-
 strong {
   font-weight: 600;
+}
+::selection {
+  color: var(--color-bg);
+  background: var(--color-secondary);
+}
+:target {
+  scroll-margin-top: 120px;
+}
+
+@keyframes enter-view {
+  from {
+    opacity: 0.74;
+    translate: 0 var(--motion-offset);
+  }
+}
+
+.stateEnter {
+  animation: enter-view var(--motion-enter) var(--ease);
+}
+
+.skeletonRows {
+  display: grid;
+  gap: var(--space-3);
+  width: min(100%, 560px);
+  margin-block: var(--space-3);
+}
+
+.skeletonRows span {
+  display: block;
+  height: 12px;
+  background: var(--color-raised);
+}
+
+.skeletonRows span:nth-child(2) {
+  width: 76%;
+}
+
+.skeletonRows span:nth-child(3) {
+  width: 88%;
+}
+
+.skeletonRowsCompact span:not(:first-child) {
+  display: none;
+}
+
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) and
+  (transition-behavior: allow-discrete) {
+  details {
+    interpolate-size: allow-keywords;
+  }
+
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    opacity: 0;
+    transition:
+      block-size var(--motion-expand) var(--ease),
+      opacity var(--motion-enter) var(--ease),
+      content-visibility var(--motion-expand) allow-discrete;
+  }
+
+  details:has(:focus:not(summary))::details-content {
+    transition: none;
+  }
+
+  details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-feedback: 0ms;
+    --motion-enter: 0ms;
+    --motion-expand: 0ms;
+    --motion-stagger: 0ms;
+    --motion-offset: 0px;
+  }
 }

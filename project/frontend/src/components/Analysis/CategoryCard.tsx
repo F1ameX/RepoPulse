@@ -1,7 +1,9 @@
 import { useId } from 'react';
 import type { Category, CategoryId, Dependency, SourceState } from '@/types';
 import { formatCoverage, isKnownStatus, roundHalfUp, STATUS_LABELS } from '@/lib/metricFormatting';
+import { formatReportReason } from '@/lib/reportPresentation';
 import { MetricDetails } from './MetricDetails';
+import { ScoreMeter } from './ScoreMeter';
 import styles from './Analysis.module.css';
 
 const CATEGORY_LABELS: Partial<Record<CategoryId, string>> = {
@@ -67,7 +69,16 @@ export function CategoryCard({
         <h3 className={styles.categoryTitle}>{label}</h3>
         <div className={styles.categoryScore}>
           <span className={styles.metricCaption}>Балл</span>
-          <span className={styles.metricValue}>{scoreText}</span>
+          <span key={scoreText} className={`${styles.metricValue} stateEnter`}>
+            {scoreText}
+          </span>
+          {hasScore && (
+            <ScoreMeter
+              className={styles.categoryMeter}
+              value={category.score!}
+              label={`Балл категории ${label}`}
+            />
+          )}
         </div>
       </header>
 
@@ -93,7 +104,7 @@ export function CategoryCard({
 
       {category.reason && (
         <p className={styles.naReason} role="status">
-          {category.reason.message}. {category.reason.cannot_conclude}
+          {formatReportReason(category.reason)}
         </p>
       )}
 

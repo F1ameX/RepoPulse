@@ -1,41 +1,38 @@
 .message {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 20px;
+  max-width: 920px;
+  padding-block: var(--space-1);
 }
-
 .body {
   display: flex;
   align-items: flex-start;
-  flex: 1 1 200px;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
-
 .icon {
   flex: 0 0 16px;
   width: 16px;
   height: 16px;
   margin-top: 2px;
 }
-
 .text {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-
 .actions {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
-
 .close {
   flex: 0 0 24px;
   width: 24px;
@@ -51,36 +48,24 @@
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 160ms var(--ease);
+  transition: background-color var(--motion-feedback) var(--ease);
 }
-
 .close:hover {
   background-color: var(--color-raised);
 }
-
 .close:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
-
 .info {
   color: var(--color-info);
 }
-
 .success {
   color: var(--color-success);
 }
-
 .warning {
   color: var(--color-warning);
 }
-
 .error {
   color: var(--color-error);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .close {
-    transition: none;
-  }
 }
