@@ -8,6 +8,7 @@ import (
 
 	models "github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 	apidomain "github.com/F1ameX/RepoPulse/project/backend/internal/api/domain"
+	"github.com/F1ameX/RepoPulse/project/backend/internal/pkg/adapter/grpcfreshness"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/pkg/grpcerr"
 	common "github.com/F1ameX/RepoPulse/project/backend/pkg/proto/common/v1"
 	wire "github.com/F1ameX/RepoPulse/project/backend/pkg/proto/report/v1"
@@ -27,6 +28,31 @@ type Client struct {
 
 func NewClient(conn grpc.ClientConnInterface, timeout time.Duration) *Client {
 	return &Client{rpc: wire.NewReportServiceClient(conn), timeout: timeout}
+}
+
+func (c *Client) FindReusableReport(ctx context.Context, verified models.VerifiedContext, key models.FreshnessKey) (models.Report, error) {
+	message, err := grpcfreshness.Encode(key)
+	if err != nil {
+		return models.Report{}, err
+	}
+	ctx = metadata.AppendToOutgoingContext(ctx, grpcerr.RequestIDKey, apidomain.TraceID(ctx))
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	result, err := c.rpc.FindReusableReport(ctx, &wire.ReusableReportQuery{Key: message, Context: &common.VerifiedContext{
+		UserId: verified.UserID, GuestSessionId: verified.GuestSessionID, AccountExpiresAt: toTimestamp(verified.AccountExpiresAt), GuestExpiresAt: toTimestamp(verified.GuestExpiresAt)}})
+	if err != nil {
+		return models.Report{}, err
+	}
+	report := result.GetReport()
+	if report == nil {
+		return models.Report{}, models.ErrNotFound
+	}
+	if !models.ValidID(report.ReportId) || !models.ValidID(report.AnalysisId) ||
+		report.AssessmentAt == nil || report.CompletedAt == nil || report.Window == nil ||
+		report.Repository == nil || report.Versions == nil || !validMessage(report.ProtoReflect()) {
+		return models.Report{}, apidomain.ErrInternal
+	}
+	return fromReport(report), nil
 }
 
 func (c *Client) GetReport(ctx context.Context, verified models.VerifiedContext, id string) (models.Report, error) {

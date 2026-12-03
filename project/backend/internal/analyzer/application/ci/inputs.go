@@ -118,6 +118,19 @@ func Inputs(a domain.Analysis, git domain.GitData, tree domain.SourceState, exte
 	if external.facts != nil {
 		facts = external.facts.Clone()
 		facts.CollectConfigurations(git)
+		if actions.Status == "complete" {
+			attempts := append([]domain.ActionsAttempt{}, facts.Attempts...)
+			for i := range attempts {
+				attempts[i].ObtainedAt = time.Time{}
+			}
+			slices.SortFunc(attempts, func(a, b domain.ActionsAttempt) int {
+				if id := strings.Compare(a.RunID, b.RunID); id != 0 {
+					return id
+				}
+				return a.Attempt - b.Attempt
+			})
+			actions.Fingerprint = domain.DatasetFingerprint(attempts)
+		}
 	}
 	return snapshot.Collection{
 		GitHubCI: facts,

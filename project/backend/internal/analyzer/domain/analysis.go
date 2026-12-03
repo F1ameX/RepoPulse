@@ -75,6 +75,8 @@ type Analysis struct {
 	DeadlineAt   *time.Time
 	CompletedAt  *time.Time
 	ReportID     *string
+	// Reused is the outcome of this submission, not a stored analysis status.
+	Reused bool
 }
 
 // SubmissionFailure records a failed preflight, before any analysis job exists.

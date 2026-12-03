@@ -22,6 +22,21 @@ type Source interface {
 	LookupForAnalysis(context.Context, domain.RepositoryURL) (domain.RepositoryMetadata, error)
 }
 
+// FreshnessSource can supply a current proof for the complete context. An
+// ordinary metadata/HEAD lookup does not implement this capability.
+type FreshnessSource interface {
+	ConfirmFreshness(context.Context, domain.Analysis) (domain.FreshnessKey, bool)
+}
+
+type ReusableReports interface {
+	FindReusableReport(context.Context, domain.VerifiedContext, domain.FreshnessKey) (domain.Report, error)
+}
+
+type ReuseStore interface {
+	Store
+	ReuseSubmission(context.Context, domain.Submission, domain.FreshnessKey, domain.Report) (domain.Analysis, error)
+}
+
 type CreateAnalysisRequest struct {
 	RequestID     string
 	RepositoryURL string
@@ -43,6 +58,14 @@ type Service struct {
 	versions domain.Versions
 	budget   time.Duration
 	now      func() time.Time
+	reuse    ReuseStore
+	reports  ReusableReports
+}
+
+func NewServiceWithReuse(store ReuseStore, source Source, reports ReusableReports, versions domain.Versions, budget time.Duration) *Service {
+	s := NewService(store, source, versions, budget)
+	s.reuse, s.reports = store, reports
+	return s
 }
 
 func NewService(store Store, source Source, versions domain.Versions, budget time.Duration) *Service {
@@ -83,7 +106,18 @@ func (s *Service) CreateAnalysis(ctx context.Context, command CreateAnalysisComm
 	}
 	if !fresh {
 		if submission.AnalysisID != nil {
-			return s.store.Get(work, *submission.AnalysisID)
+			a, err := s.store.Get(work, *submission.AnalysisID)
+			if err != nil {
+				return domain.Analysis{}, err
+			}
+			if a.Owner != owner {
+				return domain.Analysis{}, domain.ErrNotFound
+			}
+			a.Reused = submission.State == "reused"
+			if a.Reused && (a.Status != "completed" || a.ReportID == nil) {
+				return domain.Analysis{}, domain.ErrInvalidData
+			}
+			return a, nil
 		}
 		if submission.Failure != nil {
 			return domain.Analysis{}, submissionError(submission.Failure.Code)
@@ -113,11 +147,35 @@ func (s *Service) CreateAnalysis(ctx context.Context, command CreateAnalysisComm
 	if err := a.Validate(); err != nil {
 		return domain.Analysis{}, err
 	}
+	key, report, reuse := s.reusable(work, command.Context, a)
 	finish, stop := context.WithTimeout(context.WithoutCancel(work), 3*time.Second)
 	defer stop()
-	// Unknown freshness always creates a new analysis for a new request_id.
-	// No lookup by URL, SHA or TTL claims a reusable report before #18538.
+	if reuse {
+		saved, err := s.reuse.ReuseSubmission(finish, submission, key, report)
+		if !errors.Is(err, domain.ErrNotFound) {
+			return saved, err
+		}
+	}
 	return s.store.AcceptSubmission(finish, a)
+}
+
+func (s *Service) reusable(ctx context.Context, verified domain.VerifiedContext, a domain.Analysis) (domain.FreshnessKey, domain.Report, bool) {
+	source, ok := s.source.(FreshnessSource)
+	if !ok || s.reuse == nil || s.reports == nil || ctx.Err() != nil {
+		return domain.FreshnessKey{}, domain.Report{}, false
+	}
+	key, confirmed := source.ConfirmFreshness(ctx, a)
+	if !confirmed || !key.MatchesAnalysis(a) {
+		return domain.FreshnessKey{}, domain.Report{}, false
+	}
+	if _, _, valid := key.LookupIdentity(); !valid {
+		return domain.FreshnessKey{}, domain.Report{}, false
+	}
+	report, err := s.reports.FindReusableReport(ctx, verified, key)
+	if err != nil || ctx.Err() != nil || !domain.ValidID(report.ID) || !domain.ValidID(report.AnalysisID) {
+		return domain.FreshnessKey{}, domain.Report{}, false
+	}
+	return key, report, true
 }
 
 func (s *Service) GetAnalysis(ctx context.Context, query GetAnalysisQuery) (domain.Analysis, error) {
