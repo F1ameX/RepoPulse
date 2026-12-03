@@ -231,9 +231,23 @@ func TestRuntimeVulnerabilityRisk(t *testing.T) {
 			if len(metric.Input.Evidence) != tc.findings || len(out.Snapshot.Vulnerabilities) != tc.findings {
 				t.Fatal("findings were lost or duplicated")
 			}
-			if tc.findings > 0 && (len(out.Report.Findings) != 1 || metric.Input.Evidence[0].Dependency.VersionSource != "go_require_declaration") {
+			riskFindings := 0
+			for _, finding := range out.Report.Findings {
+				if finding.RuleID == "SEC_VULN_RISK" {
+					riskFindings++
+				}
+			}
+			wantRiskFinding := 0
+			if tc.status == "complete" && tc.findings > 0 {
+				wantRiskFinding = 1
+			}
+			if riskFindings != wantRiskFinding {
+				t.Fatal("catalog risk condition mismatch")
+			}
+			if tc.findings > 0 && metric.Input.Evidence[0].Dependency.VersionSource != "go_require_declaration" {
 				t.Fatal("report lost vulnerability provenance")
 			}
+
 		})
 	}
 }

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "catalog-selection-1.0.0",
+  "description": "Внутренний ответ AI-адаптера. Сервер дополнительно проверяет точный набор пар текущего отчёта, отсутствие дублей ID и принадлежность варианта паре.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["explanation_selections"],
+  "properties": {
+    "explanation_selections": {
+      "type": "array",
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["finding_id", "recommendation_id", "variant_id"],
+        "properties": {
+          "finding_id": {"type": "string", "minLength": 1},
+          "recommendation_id": {"type": "string", "minLength": 1},
+          "variant_id": {"type": "string", "enum": ["short", "expanded"]}
+        }
+      }
+    }
+  }
+}

@@ -74,33 +74,3 @@ func (e *Engine) PrepareVulnerabilityRisk(data *domain.SnapshotData) {
 	}
 	data.Inputs[index] = input
 }
-
-func vulnerabilityFindings(data domain.SnapshotData) []domain.Finding {
-	if len(data.Vulnerabilities) == 0 {
-		return []domain.Finding{}
-	}
-	index := slices.IndexFunc(data.Inputs, func(input domain.MetricInput) bool { return input.ID == vulnerabilityRiskID })
-	evidence := data.Inputs[index].Evidence
-	if len(evidence) == 0 {
-		return []domain.Finding{}
-	}
-	finding := domain.Finding{
-		ID: vulnerabilityRiskID, RuleID: vulnerabilityRiskID, Category: "security",
-		Title:               "Известные уязвимости зависимостей",
-		Description:         "OSV вернул находки для конкретных версий прямых зависимостей.",
-		PossibleConsequence: "Используемые версии могут содержать известные уязвимости.",
-		Severity:            "informational", Vulnerabilities: data.Vulnerabilities,
-	}
-	severities := []string{"informational", "low", "medium", "high", "critical"}
-	for _, v := range data.Vulnerabilities {
-		if v.Severity != nil && slices.Index(severities, *v.Severity) > slices.Index(severities, finding.Severity) {
-			finding.Severity = *v.Severity
-		}
-	}
-	for _, item := range evidence {
-		if item.Source == "osv" && item.VulnerabilityID != nil {
-			finding.EvidenceIDs = append(finding.EvidenceIDs, item.ID)
-		}
-	}
-	return []domain.Finding{finding}
-}

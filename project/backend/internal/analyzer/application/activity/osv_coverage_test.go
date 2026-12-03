@@ -91,11 +91,15 @@ func TestRuntimeOSVRetainsFindingsWithIncompleteDependencyCoverage(t *testing.T)
 				metric.Input.Reason == nil || metric.Input.Reason.Code != tc.reason {
 				t.Fatalf("expected partial risk with no score and reason %s: %+v, raw %s", tc.reason, metric, raw)
 			}
-			findings := out.Report.Findings
-			if len(out.Snapshot.Vulnerabilities) != 1 || len(findings) != 1 || len(findings[0].Vulnerabilities) != 1 {
-				t.Fatalf("confirmed finding missing from snapshot or report: %+v", findings)
+			for _, finding := range out.Report.Findings {
+				if finding.RuleID == "SEC_VULN_RISK" {
+					t.Fatal("N/A risk must not create a catalog problem")
+				}
 			}
-			vulnerability := findings[0].Vulnerabilities[0]
+			if len(out.Snapshot.Vulnerabilities) != 1 {
+				t.Fatal("confirmed advisory lost from snapshot")
+			}
+			vulnerability := out.Snapshot.Vulnerabilities[0]
 			if vulnerability.ID != advisory || vulnerability.Package != "example:lib00" ||
 				vulnerability.Severity == nil || *vulnerability.Severity != "high" {
 				t.Fatalf("unexpected confirmed finding: %+v", vulnerability)
