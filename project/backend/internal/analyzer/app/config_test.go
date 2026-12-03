@@ -49,3 +49,16 @@ func TestWorkerProfileCannotBeExpandedByEnvironment(t *testing.T) {
 		})
 	}
 }
+
+func TestGigaChatConfigurationDoesNotExposeCredentials(t *testing.T) {
+	env := map[string]string{"ANALYZER_DATABASE_URL": "postgres://localhost/test", "GIGACHAT_CREDENTIALS": "private-key"}
+	lookup := func(key string) (string, bool) { value, ok := env[key]; return value, ok }
+	if _, err := loadConfig(lookup); err == nil || strings.Contains(err.Error(), "private-key") {
+		t.Fatal("account ID missing or credential leaked")
+	}
+	env["GIGACHAT_ACCOUNT_ID"] = "service-account"
+	cfg, err := loadConfig(lookup)
+	if err != nil || cfg.GigaChat.Credentials != "private-key" || cfg.GigaChatAccount != "service-account" {
+		t.Fatal("GigaChat settings were not loaded")
+	}
+}

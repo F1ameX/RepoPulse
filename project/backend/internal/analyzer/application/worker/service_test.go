@@ -90,9 +90,10 @@ type publisher struct {
 	err     error
 	calls   int
 	output  domain.SnapshotData
+	report  domain.ReportData
 }
 
-func (p *publisher) Complete(_ context.Context, _ string, data domain.SnapshotData, _ domain.ReportData) (domain.Result, error) {
+func (p *publisher) Complete(_ context.Context, _ string, data domain.SnapshotData, report domain.ReportData) (domain.Result, error) {
 	p.calls++
 	if p.session != nil && !p.session.closed {
 		panic("publishing before Git cleanup")
@@ -101,6 +102,7 @@ func (p *publisher) Complete(_ context.Context, _ string, data domain.SnapshotDa
 		return domain.Result{}, p.err
 	}
 	p.output = data
+	p.report = report
 	p.queue.analysis.Status = "completed"
 	return domain.Result{}, nil
 }
@@ -320,5 +322,33 @@ func TestExplanationTimeoutLeavesBudgetToPublishFallback(t *testing.T) {
 	}
 	if len(queue.stages) != 2 || queue.stages[0] != "explaining" || queue.stages[1] != "saving" {
 		t.Fatal("explanation stages not confirmed")
+	}
+	if publisher.report.Explanation.FallbackReason == nil || *publisher.report.Explanation.FallbackReason != "ai_timeout" {
+		t.Fatal("AI timeout reason was not published")
+	}
+}
+
+type returningFallbackProcessor struct{ fallbackProcessor }
+
+func (returningFallbackProcessor) Explain(ctx context.Context, _ domain.Analysis, output Output) (Output, error) {
+	if domain.HTTPAttemptsRemaining(ctx, domain.HTTPLLM) != 1 {
+		panic("worker spent an HTTP attempt before admission")
+	}
+	_ = domain.TakeHTTPAttempt(ctx, domain.HTTPLLM)
+	<-ctx.Done()
+	model, reason := "confirmed-model", "ai_timeout"
+	output.Report.Explanation.Model = &model
+	output.Report.Explanation.FallbackReason = &reason
+	return output, nil
+}
+
+func TestWorkerPublishesFallbackMetadataAfterChildDeadline(t *testing.T) {
+	runner, queue, _, publisher := setup(returningFallbackProcessor{}, 200*time.Millisecond)
+	if _, err := runner.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if queue.analysis.Status != "completed" || publisher.report.Explanation.Model == nil || *publisher.report.Explanation.Model != "confirmed-model" ||
+		publisher.report.Explanation.FallbackReason == nil || *publisher.report.Explanation.FallbackReason != "ai_timeout" {
+		t.Fatal("child deadline discarded returned fallback metadata")
 	}
 }
