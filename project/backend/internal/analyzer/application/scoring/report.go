@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/catalog"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 )
 
@@ -49,12 +50,12 @@ func (e *Engine) Calculate(ctx context.Context, a domain.Analysis, data domain.S
 	}
 	r := domain.ReportData{
 		Categories: append(append([]domain.Category{activity}, tree...), security, ci),
-		Findings:   vulnerabilityFindings(data), Recommendations: []domain.Recommendation{},
+		Findings:   []domain.Finding{}, Recommendations: []domain.Recommendation{},
 		Explanation: domain.Explanation{Mode: "deterministic_fallback", FallbackReason: pointer("no_findings"),
 			CatalogVersion: a.Versions.RecommendationCatalog, SchemaVersion: a.Versions.ExplanationSchema, PromptVersion: a.Versions.Prompt},
 	}
-	if len(r.Findings) > 0 {
-		r.Explanation.FallbackReason = pointer("ai_not_configured")
+	if err := catalog.Build(&r, a.Versions, data.Vulnerabilities); err != nil {
+		return domain.ReportData{}, err
 	}
 	e.aggregate(&r)
 	return r, nil
