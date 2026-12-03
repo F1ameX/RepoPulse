@@ -26,4 +26,5 @@ type OSVResult struct {
 	ReasonCode     string // empty only when all pages of this query were collected
 	Excluded       int
 	ExcludedReason string
+	Fingerprint    *string // normalized contents of the complete query result
 }

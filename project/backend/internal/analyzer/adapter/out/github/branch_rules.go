@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +16,11 @@ import (
 
 type requiredCheck struct {
 	Context string `json:"context"`
+}
+
+type classicCheck struct {
+	Context string      `json:"context"`
+	AppID   json.Number `json:"app_id"`
 }
 
 type ruleKey struct{ id, kind string }
@@ -111,7 +117,7 @@ func (b *ciBudget) collectRules(ctx context.Context, root string, repository dom
 		return ciSource(domain.BranchRulesScope, "GITHUB_CI_BRANCH_UNAVAILABLE", time.Time{}, 0, 0, 0)
 	}
 	branch := url.PathEscape(*repository.DefaultBranch)
-	classic, at, code := b.classicChecks(ctx, root+"/branches/"+branch, *repository.DefaultBranch)
+	classic, at, code, classicFingerprint := b.classicChecks(ctx, root+"/branches/"+branch, *repository.DefaultBranch)
 	ci.ClassicRequiredChecks = classic
 	if classic != nil {
 		classicAt := at
@@ -200,27 +206,44 @@ func (b *ciBudget) collectRules(ctx context.Context, root string, repository dom
 	if classic != nil {
 		count++
 	}
-	return ciSource(domain.BranchRulesScope, code, at, count, invalid, conflicts)
+	source := ciSource(domain.BranchRulesScope, code, at, count, invalid, conflicts)
+	if source.Status == "complete" && classicFingerprint != nil {
+		type identity struct {
+			RulesetID  string          `json:"ruleset_id"`
+			Type       string          `json:"type"`
+			Parameters json.RawMessage `json:"parameters"`
+		}
+		entries := make([]identity, 0, len(ci.Rules))
+		for _, rule := range ci.Rules {
+			item := rules[ruleKey{rule.RulesetID, rule.Type}]
+			entries = append(entries, identity{rule.RulesetID, rule.Type, item.params})
+		}
+		source.Fingerprint = domain.DatasetFingerprint(struct {
+			Classic string     `json:"classic"`
+			Rules   []identity `json:"rules"`
+		}{*classicFingerprint, entries})
+	}
+	return source
 }
 
-func (b *ciBudget) classicChecks(ctx context.Context, path, branch string) (*int, time.Time, string) {
+func (b *ciBudget) classicChecks(ctx context.Context, path, branch string) (*int, time.Time, string, *string) {
 	response, code := b.get(ctx, path)
 	if code != "" {
-		return nil, time.Time{}, code
+		return nil, time.Time{}, code, nil
 	}
 	var info struct {
 		Name      string `json:"name"`
 		Protected *bool  `json:"protected"`
 	}
 	if json.Unmarshal(response.body, &info) != nil || info.Name != branch || info.Protected == nil {
-		return nil, time.Time{}, "GITHUB_CI_INVALID_RESPONSE"
+		return nil, time.Time{}, "GITHUB_CI_INVALID_RESPONSE", nil
 	}
 	if !domain.RecordGitHubObject(ctx, path) {
-		return nil, time.Time{}, "GITHUB_CI_OBJECT_LIMIT"
+		return nil, time.Time{}, "GITHUB_CI_OBJECT_LIMIT", nil
 	}
 	if !*info.Protected {
 		zero := 0
-		return &zero, response.obtainedAt, ""
+		return &zero, response.obtainedAt, "", domain.DatasetFingerprint("not_protected")
 	}
 	observed := response.obtainedAt
 	response, code = b.get(ctx, path+"/protection/required_status_checks")
@@ -232,33 +255,43 @@ func (b *ciBudget) classicChecks(ctx context.Context, path, branch string) (*int
 		if response.status == http.StatusNotFound && json.Unmarshal(response.body, &failure) == nil &&
 			(failure.Message == "Required status checks not enabled" || failure.Message == "Branch not protected") {
 			zero := 0
-			return &zero, response.obtainedAt, ""
+			return &zero, response.obtainedAt, "", domain.DatasetFingerprint(failure.Message)
 		}
-		return nil, observed, code
+		return nil, observed, code, nil
 	}
 	var protection struct {
-		Contexts []string        `json:"contexts"`
-		Checks   []requiredCheck `json:"checks"`
+		Strict   *bool          `json:"strict"`
+		Contexts []string       `json:"contexts"`
+		Checks   []classicCheck `json:"checks"`
 	}
 	if json.Unmarshal(response.body, &protection) != nil || protection.Contexts == nil && protection.Checks == nil {
-		return nil, observed, "GITHUB_CI_INVALID_RESPONSE"
+		return nil, observed, "GITHUB_CI_INVALID_RESPONSE", nil
 	}
 	contexts := map[string]bool{}
 	for _, name := range protection.Contexts {
 		if strings.TrimSpace(name) == "" {
-			return nil, observed, "GITHUB_CI_INVALID_RESPONSE"
+			return nil, observed, "GITHUB_CI_INVALID_RESPONSE", nil
 		}
 		contexts[name] = true
 	}
 	for _, check := range protection.Checks {
 		if strings.TrimSpace(check.Context) == "" {
-			return nil, observed, "GITHUB_CI_INVALID_RESPONSE"
+			return nil, observed, "GITHUB_CI_INVALID_RESPONSE", nil
 		}
 		contexts[check.Context] = true
 	}
 	count := len(contexts)
 	if !domain.RecordGitHubObject(ctx, path+"/protection/required_status_checks") {
-		return nil, observed, "GITHUB_CI_OBJECT_LIMIT"
+		return nil, observed, "GITHUB_CI_OBJECT_LIMIT", nil
 	}
-	return &count, response.obtainedAt, ""
+	slices.Sort(protection.Contexts)
+	protection.Contexts = slices.Compact(protection.Contexts)
+	slices.SortFunc(protection.Checks, func(a, b classicCheck) int {
+		if contextOrder := strings.Compare(a.Context, b.Context); contextOrder != 0 {
+			return contextOrder
+		}
+		return strings.Compare(a.AppID.String(), b.AppID.String())
+	})
+	protection.Checks = slices.Compact(protection.Checks)
+	return &count, response.obtainedAt, "", domain.DatasetFingerprint(protection)
 }

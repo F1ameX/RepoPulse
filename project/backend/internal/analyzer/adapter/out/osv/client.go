@@ -165,6 +165,9 @@ func normalizeAdvisories(result *domain.OSVResult) {
 		}
 	}
 	if invalid+conflicts == 0 {
+		if result.ReasonCode == "" && len(result.Pages) > 0 {
+			result.Fingerprint = domain.DatasetFingerprint(seen)
+		}
 		return
 	}
 	for i := range result.Pages {

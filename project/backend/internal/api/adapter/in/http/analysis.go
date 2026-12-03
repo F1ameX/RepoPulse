@@ -45,8 +45,12 @@ func createAnalysis(service AnalysisService, resolver ContextResolver) http.Hand
 			writeAnalysisError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusAccepted, dto.CreateAnalysisResponse{
-			Outcome: "accepted", AnalysisID: result.ID, ReportID: result.ReportID,
+		status, outcome := http.StatusAccepted, "accepted"
+		if result.Reused {
+			status, outcome = http.StatusOK, "reused"
+		}
+		writeJSON(w, status, dto.CreateAnalysisResponse{
+			Outcome: outcome, AnalysisID: result.ID, ReportID: result.ReportID,
 			Status: result.Status, Repository: repositoryDTO(result.Repository),
 		})
 	}

@@ -49,15 +49,16 @@ func newAPIHandler(ctx context.Context, cfg Config, settings AnalysisConfig, ses
 		return nil, nil, errors.New("apply auth/analyzer migrations before starting the analysis API")
 	}
 	client := github.NewClient(nil, cfg.GitHubToken)
-	scenarios := analysis.NewService(analyzerrepo.NewPostgres(pool), client, settings.Versions, cfg.GitHubCheckTimeout)
 	reportConn, err := grpc.NewClient(cfg.ReportGRPCTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		pool.Close()
 		return nil, nil, errors.New("invalid Report service target")
 	}
+	reports := reportclient.NewClient(reportConn, cfg.ReportRequestTimeout)
+	scenarios := analysis.NewServiceWithReuse(analyzerrepo.NewPostgres(pool), client, reports, settings.Versions, cfg.GitHubCheckTimeout)
 	handler := httpapi.NewHandler(repository.NewValidator(client, cfg.GitHubCheckTimeout), sessions, httpapi.Options{
 		Sessions: sessions, CookieSecure: cfg.CookieSecure, PublicOrigin: cfg.PublicOrigin, Analyses: scenarios,
-		Reports: reportclient.NewClient(reportConn, cfg.ReportRequestTimeout),
+		Reports: reports,
 	})
 	return handler, func() {
 		_ = reportConn.Close()

@@ -84,6 +84,13 @@ services:
         SERVICE: analyzer
     environment:
       ANALYZER_DATABASE_URL: postgres://repopulse:repopulse@postgres:5432/repopulse?sslmode=disable
+      GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
+      GIGACHAT_ACCOUNT_ID: ${GIGACHAT_ACCOUNT_ID:-}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2}
+      GIGACHAT_ENDPOINT: ${GIGACHAT_ENDPOINT:-https://api.giga.chat/v1/chat/completions}
+      GIGACHAT_OAUTH_ENDPOINT: ${GIGACHAT_OAUTH_ENDPOINT:-https://ngw.devices.sberbank.ru:9443/api/v2/oauth}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_CA_FILE: ${GIGACHAT_CA_FILE:-}
     depends_on:
       migrations:
         condition: service_completed_successfully

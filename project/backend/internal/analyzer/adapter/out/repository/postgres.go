@@ -189,10 +189,16 @@ func (p *Postgres) Complete(ctx context.Context, result domain.Result) error {
 			return fmt.Errorf("insert vulnerability: %w", err)
 		}
 	}
+	freshnessKey, freshnessHash, eligible := result.SavedFreshnessIdentity()
+	var key any
+	var hash *string
+	if eligible {
+		key, hash = freshnessKey, &freshnessHash
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO report.reports
-		(id,analysis_id,snapshot_id,owner_id,completed_at,overall_score,payload)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`, result.Report.ID, a.ID, result.Snapshot.ID, a.Owner.ID,
-		result.Report.CompletedAt, result.Report.OverallScore, report)
+		(id,analysis_id,snapshot_id,owner_id,completed_at,overall_score,payload,freshness_key,freshness_hash,freshness_confirmed)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, result.Report.ID, a.ID, result.Snapshot.ID, a.Owner.ID,
+		result.Report.CompletedAt, result.Report.OverallScore, report, key, hash, eligible)
 	if err != nil {
 		return fmt.Errorf("insert report: %w", err)
 	}

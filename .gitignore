@@ -3,6 +3,8 @@ project/backend/.env
 project/backend/.env.*
 !project/backend/.env.example
 project/backend/bin/
+project/backend/certs/*.pem
+docker-compose.override.yml
 project/backend/coverage.out
 project/backend/*.test
 

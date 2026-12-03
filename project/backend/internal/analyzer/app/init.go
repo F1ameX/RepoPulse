@@ -8,12 +8,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/gigachat"
 	gitreader "github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/git"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/github"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/osv"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/repository"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/activity"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/ci"
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/explanation"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/scoring"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/snapshot"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/storage"
@@ -75,14 +77,28 @@ func OpenStorage(ctx context.Context, cfg Config) (*storage.Service, func(), err
 }
 
 func OpenWorker(ctx context.Context, cfg Config, processor worker.Processor) (*worker.Service, func(), error) {
-	repo, close, err := openRepository(ctx, cfg)
+	return openWorkerWithCatalog(ctx, cfg, processor, nil)
+}
+
+func openWorkerWithCatalog(ctx context.Context, cfg Config, processor worker.Processor, catalog explanation.Catalog) (*worker.Service, func(), error) {
+	repo, closeRepository, err := openRepository(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
 	}
 	git, err := gitreader.NewReader(cfg.TempDirectory, gitreader.Limits{Timeout: cfg.GitTimeout, Bytes: cfg.GitMaxBytes, Paths: cfg.GitMaxPaths, Commits: cfg.GitMaxCommits})
 	if err != nil {
-		close()
+		closeRepository()
 		return nil, nil, err
 	}
-	return worker.NewService(repo, git, processor, storage.NewService(repo), cfg.AnalysisTimeout), close, nil
+	provider, err := gigachat.NewClient(cfg.GigaChat, nil, repo, cfg.GigaChatAccount)
+	if err != nil {
+		closeRepository()
+		return nil, nil, err
+	}
+	refreshCtx, stopRefresh := context.WithCancel(ctx)
+	refreshed := make(chan struct{})
+	go func() { defer close(refreshed); provider.RunTokenRefresh(refreshCtx) }()
+	cleanup := func() { stopRefresh(); <-refreshed; closeRepository() }
+	wrapped := explanation.NewProcessor(processor, provider, catalog)
+	return worker.NewService(repo, git, wrapped, storage.NewService(repo), cfg.AnalysisTimeout), cleanup, nil
 }

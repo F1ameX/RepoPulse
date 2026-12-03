@@ -8,6 +8,7 @@ import (
 
 	models "github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 	apidomain "github.com/F1ameX/RepoPulse/project/backend/internal/api/domain"
+	"github.com/F1ameX/RepoPulse/project/backend/internal/pkg/adapter/grpcfreshness"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/pkg/grpcerr"
 	history "github.com/F1ameX/RepoPulse/project/backend/internal/report/domain"
 	common "github.com/F1ameX/RepoPulse/project/backend/pkg/proto/common/v1"
@@ -66,6 +67,30 @@ func (c *Client) ListReports(ctx context.Context, verified models.VerifiedContex
 		page.Items = append(page.Items, history.Summary{ReportID: v.ReportId, Repository: repo, CompletedAt: v.CompletedAt.AsTime(), OverallScore: v.OverallScore, Partial: v.Partial})
 	}
 	return page, nil
+}
+
+func (c *Client) FindReusableReport(ctx context.Context, verified models.VerifiedContext, key models.FreshnessKey) (models.Report, error) {
+	message, err := grpcfreshness.Encode(key)
+	if err != nil {
+		return models.Report{}, err
+	}
+	ctx = metadata.AppendToOutgoingContext(ctx, grpcerr.RequestIDKey, apidomain.TraceID(ctx))
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	result, err := c.rpc.FindReusableReport(ctx, &wire.ReusableReportQuery{Key: message, Context: wireContext(verified)})
+	if err != nil {
+		return models.Report{}, err
+	}
+	report := result.GetReport()
+	if report == nil {
+		return models.Report{}, models.ErrNotFound
+	}
+	if !models.ValidID(report.ReportId) || !models.ValidID(report.AnalysisId) ||
+		report.AssessmentAt == nil || report.CompletedAt == nil || report.Window == nil ||
+		report.Repository == nil || report.Versions == nil || !validMessage(report.ProtoReflect()) {
+		return models.Report{}, apidomain.ErrInternal
+	}
+	return fromReport(report), nil
 }
 
 func (c *Client) GetReport(ctx context.Context, verified models.VerifiedContext, id string) (models.Report, error) {

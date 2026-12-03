@@ -48,6 +48,7 @@ func CollectOSV(ctx context.Context, client OSVQuerier, collections []Collection
 		} else {
 			source.Status = "not_applicable"
 			source.Reason = osvReason("OSV_NO_DEPENDENCIES", "Нет конкретных версий зависимостей для запроса OSV")
+			source.Fingerprint = domain.DatasetFingerprint([]domain.OSVQuery{})
 		}
 		return Collection{Sources: []domain.SourceState{source}}, nil
 	}
@@ -69,6 +70,7 @@ func CollectOSV(ctx context.Context, client OSVQuerier, collections []Collection
 		return Collection{}, domain.ErrInvalidData
 	}
 	var collected Collection
+	fingerprints := make([]string, 0, len(results))
 	var latest time.Time
 	count, excluded := 0, 0
 	excludedReason := ""
@@ -81,6 +83,9 @@ func CollectOSV(ctx context.Context, client OSVQuerier, collections []Collection
 			count++
 		} else if code == "" {
 			code = result.ReasonCode
+		}
+		if result.Fingerprint != nil {
+			fingerprints = append(fingerprints, *result.Fingerprint)
 		}
 		if result.Excluded > 0 {
 			excluded += result.Excluded
@@ -124,6 +129,12 @@ func CollectOSV(ctx context.Context, client OSVQuerier, collections []Collection
 		source.Status = "complete"
 		total := len(queries)
 		source.Sample.Total = &total
+		if len(fingerprints) == len(queries) {
+			source.Fingerprint = domain.DatasetFingerprint(struct {
+				Queries      []domain.OSVQuery `json:"queries"`
+				Fingerprints []string          `json:"fingerprints"`
+			}{queries, fingerprints})
+		}
 	case !latest.IsZero():
 		source.Status = "partial"
 		source.Reason = osvReason(code, "Получены не все данные OSV")

@@ -8,10 +8,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/gigachat"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 )
 
 type Config struct {
+	GigaChat        gigachat.Config
+	GigaChatAccount string
 	DatabaseURL     string
 	DatabaseTimeout time.Duration
 	PollInterval    time.Duration
@@ -80,5 +83,15 @@ func loadConfig(lookup func(string) (string, bool)) (Config, error) {
 		cfg.GitMaxBytes = parsed
 	}
 	cfg.TempDirectory, _ = lookup("ANALYZER_TEMP_DIR")
+	cfg.GigaChat.Credentials, _ = lookup("GIGACHAT_CREDENTIALS")
+	cfg.GigaChat.Endpoint, _ = lookup("GIGACHAT_ENDPOINT")
+	cfg.GigaChat.OAuthEndpoint, _ = lookup("GIGACHAT_OAUTH_ENDPOINT")
+	cfg.GigaChat.Model, _ = lookup("GIGACHAT_MODEL")
+	cfg.GigaChat.Scope, _ = lookup("GIGACHAT_SCOPE")
+	cfg.GigaChat.CAFile, _ = lookup("GIGACHAT_CA_FILE")
+	cfg.GigaChatAccount, _ = lookup("GIGACHAT_ACCOUNT_ID")
+	if strings.TrimSpace(cfg.GigaChat.Credentials) != "" && strings.TrimSpace(cfg.GigaChatAccount) == "" {
+		return Config{}, errors.New("GIGACHAT_ACCOUNT_ID is required when GIGACHAT_CREDENTIALS is configured")
+	}
 	return cfg, nil
 }

@@ -14,6 +14,10 @@ type Repository interface {
 	List(context.Context, string, *string) (domain.HistoryPage, error)
 }
 
+type ReusableRepository interface {
+	FindReusable(context.Context, analyzer.Owner, []byte, string) (domain.Report, error)
+}
+
 type Service struct {
 	repository Repository
 	now        func() time.Time
@@ -41,6 +45,29 @@ func (s *Service) ListReports(ctx context.Context, verified domain.VerifiedConte
 		return domain.HistoryPage{}, err
 	}
 	return page, nil
+}
+
+func (s *Service) FindReusableReport(ctx context.Context, verified domain.VerifiedContext, key analyzer.FreshnessKey) (domain.Report, error) {
+	if err := verified.Validate(s.now()); err != nil {
+		return domain.Report{}, err
+	}
+	// Reuse follows the owner chosen at submission, including account priority.
+	// Reading a guest report after login is a separate operation.
+	owner := analyzer.Owner{Kind: "guest"}
+	if verified.UserID != nil {
+		owner.Kind, owner.ID = "account", strings.ToLower(*verified.UserID)
+	} else {
+		owner.ID = strings.ToLower(*verified.GuestSessionID)
+	}
+	body, hash, valid := key.LookupIdentity()
+	if !valid || key.Owner.Kind != owner.Kind || !strings.EqualFold(key.Owner.ID, owner.ID) {
+		return domain.Report{}, domain.ErrNotFound
+	}
+	repository, ok := s.repository.(ReusableRepository)
+	if !ok {
+		return domain.Report{}, domain.ErrNotFound
+	}
+	return repository.FindReusable(ctx, owner, body, hash)
 }
 
 func (s *Service) GetReport(ctx context.Context, verified domain.VerifiedContext, id string) (domain.Report, error) {
