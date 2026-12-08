@@ -156,15 +156,15 @@ func (s *Session) readTree(ctx context.Context, fetchCode string, empty, withSiz
 	s.data.Sources = append(s.data.Sources, source(domain.GitTreeScope, len(s.data.Files), code, state))
 }
 
-func (s *Session) fetchWorkflowBlobs(ctx context.Context, remote string, files []domain.GitFile) {
+func (s *Session) fetchConfigurationBlobs(ctx context.Context, remote string, files []domain.GitFile) {
 	var missing strings.Builder
+	seen := map[string]bool{}
 	for _, file := range files {
-		name, ok := strings.CutPrefix(file.Path, ".github/workflows/")
-		if !ok || strings.Contains(name, "/") ||
-			(!strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml")) ||
+		if !sastConfigurationPath(file.Path) || seen[file.ObjectSHA] ||
 			(file.Mode != "100644" && file.Mode != "100755") || !hash(file.ObjectSHA) {
 			continue
 		}
+		seen[file.ObjectSHA] = true
 		if _, err := s.command(ctx, "", 64, "cat-file", "-e", file.ObjectSHA); err != nil {
 			missing.WriteString(file.ObjectSHA + "\n")
 		}
@@ -175,4 +175,14 @@ func (s *Session) fetchWorkflowBlobs(ctx context.Context, remote string, files [
 		_, _ = s.command(ctx, missing.String(), 1<<20, "fetch", "--stdin", "--no-tags",
 			"--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head", remote)
 	}
+}
+
+// sastConfigurationPath includes composite-action manifests even outside .github.
+// Only blobs from the already pinned tree are fetched, never external actions.
+func sastConfigurationPath(name string) bool {
+	base, workflow := strings.CutPrefix(name, ".github/workflows/")
+	if workflow && !strings.Contains(base, "/") && (strings.HasSuffix(base, ".yml") || strings.HasSuffix(base, ".yaml")) {
+		return true
+	}
+	return name == "action.yml" || name == "action.yaml" || strings.HasSuffix(name, "/action.yml") || strings.HasSuffix(name, "/action.yaml")
 }

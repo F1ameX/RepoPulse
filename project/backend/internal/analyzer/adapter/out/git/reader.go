@@ -272,7 +272,7 @@ func (r *Reader) Open(ctx context.Context, metadata domain.RepositoryMetadata) (
 		transport.clearReason()
 	}
 	if len(pinnedFiles) > 0 && acquire.Err() == nil {
-		s.fetchWorkflowBlobs(acquire, local, pinnedFiles)
+		s.fetchConfigurationBlobs(acquire, local, pinnedFiles)
 		transport.clearReason()
 	}
 	fetchCode := refCode
