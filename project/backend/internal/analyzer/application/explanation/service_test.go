@@ -24,8 +24,8 @@ func (p *testProvider) Select(context.Context, Request) (Response, error) {
 	return p.response, p.err
 }
 
-// Test-only catalogue implements the #18536 boundary. It is not a production
-// catalogue or a claim that the missing strict response validator is implemented.
+// Test-only catalogue isolates provider and fallback behavior. Real catalogue
+// integration is covered separately in catalog_integration_test.go.
 type testCatalog struct {
 	request    Request
 	selections []Selection

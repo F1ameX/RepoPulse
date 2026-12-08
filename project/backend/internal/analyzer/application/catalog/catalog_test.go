@@ -67,12 +67,12 @@ func TestTwelveRuleBoundaries(t *testing.T) {
 }
 
 func selections(r domain.ReportData) string {
-	var items []selection
+	var items []Selection
 	for _, pair := range r.Recommendations {
-		items = append(items, selection{pair.FindingID, pair.ID, "expanded"})
+		items = append(items, Selection{pair.FindingID, pair.ID, "expanded"})
 	}
 	body, _ := json.Marshal(struct {
-		Items []selection `json:"explanation_selections"`
+		Items []Selection `json:"explanation_selections"`
 	}{items})
 	return string(body)
 }
