@@ -23,7 +23,7 @@ type result struct {
 }
 
 func reason(code, message string) domain.Reason {
-	return domain.Reason{Code: code, Message: message, CannotConclude: "Полнота прямых зависимостей не подтверждена; отсутствие уязвимостей не установлено"}
+	return domain.Reason{Code: code, Message: message, CannotConclude: "Проверены не все прямые зависимости. Отсутствие найденных уязвимостей не означает, что зависимости безопасны"}
 }
 func (r *result) issue(code, message string) {
 	for i, previous := range r.reasons {
@@ -168,7 +168,11 @@ func (Collector) Collect(ctx context.Context, _ domain.Analysis, session worker.
 			}
 		} else if !present[profile] {
 			state.Status = "not_applicable"
-			r := reason("DEPENDENCY_MANIFEST_ABSENT", "Корневой манифест профиля не найден в полном Git-дереве")
+			r := reason("DEPENDENCY_MANIFEST_ABSENT", map[string]string{
+				"npm":   "В корне репозитория нет package.json и package-lock.json: зависимости npm не проверялись",
+				"maven": "В корне репозитория нет pom.xml: зависимости Maven не проверялись",
+				"go":    "В корне репозитория нет go.mod и go.work: зависимости Go не проверялись",
+			}[profile])
 			state.Reason = &r
 		} else {
 			state.Sample.Total = &count
@@ -193,7 +197,15 @@ func (Collector) Collect(ctx context.Context, _ domain.Analysis, session worker.
 			if total == 0 && (obtained == nil || obtained.Status == "unavailable") {
 				aggregate.Status = "unavailable"
 			}
-			r := reason("DEPENDENCY_PROFILE_INCOMPLETE", "Один или несколько профилей зависимостей собраны неполностью")
+			r := reason("DEPENDENCY_PROFILE_INCOMPLETE", "Не удалось определить полный список прямых зависимостей и их точные версии")
+			details := []string{}
+			for _, profileState := range collection.Sources {
+				if (profileState.Status == "partial" || profileState.Status == "unavailable") && profileState.Reason != nil {
+					details = append(details, profileState.Reason.Message)
+				}
+			}
+			sort.Strings(details)
+			r.Message += ". " + strings.Join(details, "; ")
 			aggregate.Reason = &r
 			break
 		}
@@ -202,14 +214,14 @@ func (Collector) Collect(ctx context.Context, _ domain.Analysis, session worker.
 		collection.Dependencies = normalized[:MaxDependencies]
 		count = MaxDependencies
 		aggregate.Status = "partial"
-		r := reason("DEPENDENCY_LIMIT", "Превышен общий лимит 20 уникальных зависимостей; сохранена выборка в порядке ecosystem/package/version")
+		r := reason("DEPENDENCY_LIMIT", "Найдено больше 20 уникальных зависимостей. В этой версии проверяются только первые 20 в стабильном порядке; остальные зависимости не проверены")
 		aggregate.Reason = &r
 	} else if aggregate.Status == "complete" {
 		aggregate.Sample.Total = &total
 	}
 	if !present["npm"] && !present["maven"] && !present["go"] && treeComplete {
 		aggregate.Status = "not_applicable"
-		r := reason("DEPENDENCY_MANIFEST_ABSENT", "Поддерживаемые корневые манифесты не найдены")
+		r := reason("DEPENDENCY_MANIFEST_ABSENT", "Проверка поддерживает npm (package.json вместе с package-lock.json v2/v3), Maven (pom.xml) и Go (go.mod). Поддерживаемые файлы в корне репозитория не найдены. Другие системы зависимостей и файлы во вложенных каталогах в этой версии не поддерживаются")
 		aggregate.Reason = &r
 	}
 	collection.Sources = append(collection.Sources, aggregate)
