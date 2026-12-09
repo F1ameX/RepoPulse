@@ -116,7 +116,8 @@ func treeInput(id, unit string, tree domain.SourceState, revision *string, paths
 
 // TreeCategories scores the documentation and test indicators from snapshot inputs.
 func (e *Engine) TreeCategories(versions domain.Versions, inputs []domain.MetricInput) ([]domain.Category, error) {
-	if err := e.checkVersions(versions); err != nil {
+	e, err := e.ForVersions(versions)
+	if err != nil {
 		return nil, err
 	}
 	byID := make(map[string]domain.MetricInput, len(inputs))

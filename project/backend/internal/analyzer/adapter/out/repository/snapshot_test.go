@@ -21,7 +21,8 @@ type snapshotSource struct {
 	calls   int
 }
 
-func (s *snapshotSource) Open(_ context.Context, metadata domain.RepositoryMetadata) (worker.GitSession, error) {
+func (s *snapshotSource) OpenForAnalysis(_ context.Context, analysis domain.Analysis) (worker.GitSession, error) {
+	metadata := analysis.Repository
 	s.calls++
 	s.session.data.Repository = metadata
 	return s.session, nil

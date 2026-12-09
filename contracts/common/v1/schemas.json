@@ -320,7 +320,7 @@
       "properties": {
         "from": {
           "type": "string",
-          "description": "Включённая нижняя граница, t−140 дней.",
+          "description": "Включённая нижняя граница расчётного окна.",
           "format": "date-time",
           "x-storage": "analyzer.analyses.window_from/window_until / analyzer.snapshots.payload.window / report.reports.payload.window → from"
         },
@@ -354,12 +354,12 @@
         },
         "methodology": {
           "type": "string",
-          "description": "rhs-mvp-1.1.0",
+          "description": "rhs-mvp-1.2.0 для текущих анализов, rhs-mvp-1.1.0 для прежних.",
           "x-storage": "analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → methodology"
         },
         "scoring_config": {
           "type": "string",
-          "description": "rhs-mvp-1.1.0",
+          "description": "rhs-mvp-1.2.0 для текущих анализов, rhs-mvp-1.1.0 для прежних.",
           "x-storage": "analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → scoring_config"
         },
         "collector_profile": {
@@ -461,7 +461,7 @@
             "integer",
             "null"
           ],
-          "description": "Известный знаменатель доли; null при отсутствии данных. Пустая выборка не равна успешной проверке.",
+          "description": "Известный знаменатель расчёта; null при отсутствии данных. Для ACT_COMMIT_FREQ это длина окна в днях в rhs-mvp-1.2.0 или в неделях в rhs-mvp-1.1.0.",
           "minimum": 0,
           "x-storage": "analyzer.snapshots.payload.inputs[].sample / report.reports.payload.categories[].metrics[].input.sample → denominator"
         },
@@ -880,6 +880,16 @@
     "MetricInput": {
       "type": "object",
       "additionalProperties": false,
+      "if": {
+        "properties": {
+          "id": { "const": "ACT_DAYS_SINCE_LAST" }
+        }
+      },
+      "then": {
+        "properties": {
+          "raw_value": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      },
       "description": "Сохранённые нормализованные безопасные входы. В snapshot нет произвольного README, логов команд или значений секретов.",
       "required": [
         "id",
@@ -917,7 +927,7 @@
           "x-storage": "analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → id"
         },
         "raw_value": {
-          "description": "Подтверждённый scalar: number/bool/string/null. 0/false не заменяют null. Секреты никогда не включаются.",
+          "description": "Скаляр number/bool/string/null. Полные сутки и число совпадений при сканировании секретов выражаются целыми числами. Частоты и доли могут быть дробными. Для partial активности допускается значение по наблюдаемой выборке. 0/false не заменяют null. Секреты никогда не включаются.",
           "oneOf": [
             {
               "type": "number"
@@ -972,7 +982,7 @@
             }
           ],
           "x-storage": "analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → window",
-          "description": "Точные границы окна активности [t−140 дней, t)."
+          "description": "Точные границы окна анализа по принятой методике для метрик активности и CI_SUCCESS_RATE."
         },
         "sample": {
           "$ref": "schemas.json#/$defs/Sample",
@@ -1059,7 +1069,7 @@
         },
         "window": {
           "$ref": "schemas.json#/$defs/Window",
-          "description": "Точные границы окна активности [t−140 дней, t)."
+          "description": "Точные границы окна активности по версии методики."
         },
         "refs": {
           "type": "array",

@@ -9,7 +9,8 @@ import (
 
 // CICategory calculates scores from the same normalized inputs saved in the snapshot.
 func (e *Engine) CICategory(versions domain.Versions, inputs []domain.MetricInput) (domain.Category, error) {
-	if err := e.checkVersions(versions); err != nil {
+	e, err := e.ForVersions(versions)
+	if err != nil {
 		return domain.Category{}, err
 	}
 	for _, cfg := range e.config.Categories {

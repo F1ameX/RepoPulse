@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cgi"
@@ -145,11 +146,12 @@ func hasReason(data domain.GitData, reason string) bool {
 	return false
 }
 
-type blockFullFetch struct {
-	base http.RoundTripper
+type blockFetch struct {
+	base          http.RoundTripper
+	requestMarker string
 }
 
-func (t blockFullFetch) RoundTrip(r *http.Request) (*http.Response, error) {
+func (t blockFetch) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/git-upload-pack") {
 		payload, err := io.ReadAll(r.Body)
 		_ = r.Body.Close()
@@ -170,7 +172,7 @@ func (t blockFullFetch) RoundTrip(r *http.Request) (*http.Response, error) {
 				return nil, err
 			}
 		}
-		if bytes.Contains(request, []byte("want ")) && !bytes.Contains(request, []byte("filter blob:none")) {
+		if bytes.Contains(request, []byte(t.requestMarker)) {
 			return &http.Response{
 				StatusCode: http.StatusOK, ContentLength: DefaultLimits().Bytes + 1,
 				Body: io.NopCloser(strings.NewReader("")),
@@ -184,7 +186,7 @@ func TestPinnedTreeSurvivesFullHistoryTransferLimit(t *testing.T) {
 	metadata, server, _ := fixture(t)
 	reader := readerFor(t, server, DefaultLimits(), false)
 	rewriter := reader.client.Transport.(rewriteTransport)
-	rewriter.base = blockFullFetch{base: rewriter.base}
+	rewriter.base = blockFetch{base: rewriter.base, requestMarker: "filter blob:limit="}
 	reader.client.Transport = rewriter
 
 	session, err := reader.Open(t.Context(), metadata)
@@ -203,11 +205,19 @@ func TestPinnedTreeSurvivesFullHistoryTransferLimit(t *testing.T) {
 			if scope.Status != "complete" || scope.Reason != nil || scope.Sample.Total == nil || *scope.Sample.Total != 4 {
 				t.Fatalf("pinned tree not preserved: %+v", scope)
 			}
-		case domain.ActivityHistoryScope, "history":
-			if scope.Status == "complete" || scope.Reason == nil || scope.Reason.Code != "GIT_SIZE_LIMIT" {
-				t.Fatalf("history falsely marked complete: %+v", scope)
+		case domain.ActivityHistoryScope:
+			if scope.Status != "complete" || scope.Sample.Total == nil || *scope.Sample.Total != 2 {
+				t.Fatalf("activity history lost after secrets transfer: %+v", scope)
+			}
+		case "history":
+			if scope.Status != "partial" || scope.Reason == nil || scope.Reason.Code != "GIT_SIZE_LIMIT" ||
+				scope.Sample.Collected == nil || *scope.Sample.Collected != 3 || scope.Sample.Total != nil {
+				t.Fatalf("limited history did not retain known commits: %+v", scope)
 			}
 		}
+	}
+	if data.PinnedCommit == nil || data.PinnedCommit.SHA != *metadata.CommitSHA || !data.MainWalkComplete {
+		t.Fatalf("pinned commit or complete activity history missing: %+v", data)
 	}
 	if len(data.Files) != 4 {
 		t.Fatalf("unexpected pinned paths: %v", data.Files)
@@ -497,7 +507,7 @@ func TestTransportPreservesGzipUploadPackRequest(t *testing.T) {
 	defer upstream.Close()
 
 	proxy := &transport{client: upstream.Client(), upstream: upstream.URL, maximum: 1 << 20}
-	endpoint, closeProxy, err := proxy.serve(t.Context())
+	endpoint, closeProxy, err := proxy.serve(t.Context(), domain.HTTPAttemptTime)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,5 +533,116 @@ func TestTransportPreservesGzipUploadPackRequest(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("compressed upload-pack request failed: HTTP %d", resp.StatusCode)
+	}
+}
+
+func TestActivityRetainsShallowSampleWhenDeepeningFails(t *testing.T) {
+	metadata, server, _ := fixture(t)
+	root := server.Config.Handler.(*cgi.Handler).Dir
+	work := filepath.Join(root, "work")
+	var input strings.Builder
+	for i := 1; i <= 520; i++ {
+		fmt.Fprintf(&input, "commit refs/heads/main\ncommitter Fixture <fixture@example.test> %d +0000\ndata 0\n", 1700000000+i)
+		if i == 1 {
+			fmt.Fprintf(&input, "from %s\n", *metadata.CommitSHA)
+		}
+		input.WriteByte('\n')
+	}
+	cmd := exec.CommandContext(t.Context(), "git", "fast-import", "--quiet")
+	cmd.Dir = work
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull)
+	cmd.Stdin = strings.NewReader(input.String())
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("seed deep history: %v: %s", err, output)
+	}
+	command(t, root, "--git-dir="+filepath.Join(root, "owner", "repo.git"), "fetch", work, "+refs/heads/main:refs/heads/main")
+	metadata.CommitSHA = new(command(t, work, "rev-parse", "refs/heads/main"))
+
+	reader := readerFor(t, server, DefaultLimits(), false)
+	rewriter := reader.client.Transport.(rewriteTransport)
+	rewriter.base = blockFetch{base: rewriter.base, requestMarker: "deepen 10001"}
+	reader.client.Transport = rewriter
+	session, err := reader.Open(t.Context(), metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	data := session.Data()
+	if len(data.MainCommits) != 512 || data.MainWalkComplete || data.PinnedCommit == nil {
+		t.Fatalf("lost the first history sample: commits=%d complete=%t pinned=%+v", len(data.MainCommits), data.MainWalkComplete, data.PinnedCommit)
+	}
+	for _, source := range data.Sources {
+		if source.Scope == domain.ActivityHistoryScope && (source.Status != "partial" || source.Reason == nil ||
+			source.Reason.Code != "GIT_SIZE_LIMIT" || source.Sample.Total != nil || source.Fingerprint != nil) {
+			t.Fatalf("interrupted deepening has incorrect coverage: %+v", source)
+		}
+	}
+}
+
+func TestTransportDistinguishesAttemptAndAcquisitionTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	for _, tc := range []struct {
+		code                 string
+		acquisition, attempt time.Duration
+	}{
+		{"GIT_HTTP_TIMEOUT", time.Second, 100 * time.Millisecond},
+		{"GIT_TIME_LIMIT", 100 * time.Millisecond, time.Second},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			tr := transport{client: server.Client(), upstream: server.URL, maximum: 100 << 20}
+			ctx, cancel := context.WithTimeout(t.Context(), tc.acquisition)
+			defer cancel()
+			local, closeProxy, err := tr.serve(ctx, tc.attempt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeProxy()
+			response, err := server.Client().Get(local + "/info/refs?service=git-upload-pack")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = response.Body.Close()
+			if _, code := tr.state(); response.StatusCode != http.StatusBadGateway || code != tc.code {
+				t.Fatalf("got HTTP %d and %s", response.StatusCode, code)
+			}
+		})
+	}
+}
+
+func TestActivityProfileExtendsOnlyPinnedCommitHistory(t *testing.T) {
+	metadata, server, _ := fixture(t)
+	limits := DefaultLimits()
+	limits.Commits = 1
+	reader := readerFor(t, server, limits, false)
+
+	for _, tc := range []struct {
+		profile      string
+		wantComplete bool
+		mainCount    int
+	}{
+		{"github-mvp-1.1.0", false, 1},
+		{domain.ExtendedGitCollectorProfile, true, 2},
+	} {
+		t.Run(tc.profile, func(t *testing.T) {
+			analysis := domain.Analysis{Repository: metadata, Versions: domain.Versions{CollectorProfile: tc.profile}}
+			session, err := reader.OpenForAnalysis(t.Context(), analysis)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			data := session.Data()
+			if data.MainWalkComplete != tc.wantComplete || len(data.MainCommits) != tc.mainCount || len(data.Commits) != limits.Commits {
+				t.Fatalf("activity or secret history did not use its budget: main=%d complete=%t all=%d", len(data.MainCommits), data.MainWalkComplete, len(data.Commits))
+			}
+			for _, source := range data.Sources {
+				if source.Scope == "history" && (source.Status != "partial" || source.Reason == nil ||
+					source.Reason.Code != "GIT_COMMIT_LIMIT" || source.Sample.Total != nil) {
+					t.Fatalf("secrets history incorrectly marked complete: %+v", source)
+				}
+			}
+		})
 	}
 }

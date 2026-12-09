@@ -44,6 +44,10 @@ func (p *Processor) Process(ctx context.Context, a domain.Analysis, session work
 	if err := ctx.Err(); err != nil {
 		return worker.Output{}, err
 	}
+	engine, err := p.engine.ForVersions(a.Versions)
+	if err != nil {
+		return worker.Output{}, err
+	}
 	collector := dependencies.Collector{}
 	dependencyCollection, err := collector.Collect(ctx, a, session)
 	if err != nil {
@@ -95,7 +99,7 @@ func (p *Processor) Process(ctx context.Context, a domain.Analysis, session work
 	if err := advance("calculating"); err != nil {
 		return worker.Output{}, err
 	}
-	category, err := p.engine.ActivityFromGit(a, git)
+	category, err := engine.ActivityFromGit(a, git)
 	if err != nil {
 		return worker.Output{}, err
 	}
@@ -127,12 +131,20 @@ func (p *Processor) Process(ctx context.Context, a domain.Analysis, session work
 			commits = nil
 			if facts.LastCommit != nil {
 				commits = []domain.ActivityCommit{*facts.LastCommit}
+			} else if input.ObservedAt != nil && facts.LatestObserved != nil {
+				commits = []domain.ActivityCommit{*facts.LatestObserved}
 			}
 		}
 		addEvidence(&input, a.Repository, commits)
+		if pinned := git.PinnedCommit; input.ID == "ACT_DAYS_SINCE_LAST" &&
+			facts.LastCommit == nil && input.ObservedAt == nil && pinned != nil && !pinned.CommittedAt.After(a.Window.Until) {
+			addEvidence(&input, a.Repository, []domain.ActivityCommit{*pinned})
+			input.Evidence[0].Description = "Дата закреплённого коммита: " +
+				pinned.CommittedAt.Format(time.RFC3339) + ". Последний коммит по всей истории не подтверждён"
+		}
 		collection.Inputs = append(collection.Inputs, snapshot.Input{Value: input, Sources: []snapshot.Source{key}})
 	}
-	for _, input := range p.engine.TreeInputs(git, tree) {
+	for _, input := range engine.TreeInputs(git, tree) {
 		collection.Inputs = append(collection.Inputs, snapshot.Input{Value: input, Sources: []snapshot.Source{treeKey}})
 	}
 	data, err := snapshot.Build(a, git, collection, dependencyCollection, osvCollection, ci.Inputs(a, git, tree, ciData), sast, secretCollection)
@@ -141,8 +153,8 @@ func (p *Processor) Process(ctx context.Context, a domain.Analysis, session work
 	}
 	// Re-evaluate exactly the detached inputs that will be stored, including
 	// any completeness constraints enforced while assembling the snapshot.
-	p.engine.PrepareVulnerabilityRisk(&data)
-	report, err := p.engine.Calculate(ctx, a, data)
+	engine.PrepareVulnerabilityRisk(&data)
+	report, err := engine.Calculate(ctx, a, data)
 	if err != nil {
 		return worker.Output{}, err
 	}

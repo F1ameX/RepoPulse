@@ -132,7 +132,8 @@ type collectedSource struct {
 	calls   int
 }
 
-func (g *collectedSource) Open(_ context.Context, metadata domain.RepositoryMetadata) (worker.GitSession, error) {
+func (g *collectedSource) OpenForAnalysis(_ context.Context, analysis domain.Analysis) (worker.GitSession, error) {
+	metadata := analysis.Repository
 	g.calls++
 	g.session.metadata = metadata
 	return g.session, nil

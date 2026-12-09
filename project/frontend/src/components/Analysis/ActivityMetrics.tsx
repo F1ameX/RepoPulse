@@ -1,6 +1,11 @@
-import type { DataStatus, Evidence, Metric, MetricId, MetricInput, Reason, Report } from '@/types';
+import type { DataStatus, Evidence, Metric, MetricId, Reason, Report } from '@/types';
 import { formatUtc } from '@/lib/analysisView';
-import { formatReportReason, formatReportSentence } from '@/lib/reportPresentation';
+import { formatActivityObservation, formatSample } from '@/lib/metricFormatting';
+import {
+  formatReportExplanation,
+  formatReportReason,
+  formatReportSentence,
+} from '@/lib/reportPresentation';
 import styles from './Analysis.module.css';
 
 const TARGET_METRICS: MetricId[] = ['ACT_COMMIT_FREQ', 'ACT_DAYS_SINCE_LAST', 'ACT_TREND'];
@@ -51,21 +56,6 @@ function formatRawValue(id: MetricId, raw: unknown): string {
     return String(raw).replace('.', ',');
   }
   return 'N/A';
-}
-
-function formatSample(sample: MetricInput['sample'], id: MetricId): string {
-  const { collected, total, numerator, denominator, excluded, excluded_reason } = sample;
-  const parts: string[] = [];
-  if (collected !== null) parts.push(`собрано: ${collected}`);
-  if (total !== null) parts.push(`всего: ${total}`);
-  if (collected === null && total === null) parts.push('Размер выборки неизвестен');
-  if (numerator !== null)
-    parts.push(`${id === 'ACT_COMMIT_FREQ' ? 'коммитов' : 'числитель'}: ${numerator}`);
-  if (denominator !== null)
-    parts.push(`${id === 'ACT_COMMIT_FREQ' ? 'недель' : 'знаменатель'}: ${denominator}`);
-  if (excluded !== null)
-    parts.push(`исключено: ${excluded}${excluded_reason ? ` (${excluded_reason})` : ''}`);
-  return parts.join(', ');
 }
 
 function isSafeUrl(url: string | null | undefined): url is string {
@@ -142,6 +132,8 @@ function EvidenceList({
 
 function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
   const { input } = metric;
+  const sampleScore = metric.normalized_score === null ? (metric.sample_score ?? null) : null;
+  const displayedScore = metric.normalized_score ?? sampleScore;
   const label = METRIC_LABELS[input.id] ?? input.id;
 
   const isUnavailable =
@@ -150,9 +142,12 @@ function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
     input.raw_value === null ||
     input.raw_value === undefined;
 
-  const displayRaw = isUnavailable ? 'N/A' : formatRawValue(input.id, input.raw_value);
+  const displayRaw = formatActivityObservation(
+    input,
+    isUnavailable ? 'N/A' : formatRawValue(input.id, input.raw_value),
+  );
 
-  const reason = isUnavailable ? formatReportReason(input.reason) : '';
+  const reason = formatReportReason(input.reason);
 
   return (
     <div className={styles.metricRow}>
@@ -167,11 +162,13 @@ function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
             )}
           </div>
           <div>
-            <span className={styles.metricCaption}>Балл</span>
+            <span className={styles.metricCaption}>
+              {sampleScore === null ? 'Балл' : 'Балл по выборке'}
+            </span>
             <span className={styles.metricValue}>
-              {metric.normalized_score === null
+              {displayedScore === null
                 ? 'Не рассчитан'
-                : roundHalfUp(metric.normalized_score, 1).replace('.', ',')}
+                : roundHalfUp(displayedScore, 1).replace('.', ',')}
             </span>
           </div>
         </div>
@@ -190,13 +187,17 @@ function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
         {input.observed_at && (
           <div>
             <strong>
-              {input.id === 'ACT_DAYS_SINCE_LAST' ? 'Последний коммит:' : 'Дата наблюдения:'}
+              {input.id === 'ACT_DAYS_SINCE_LAST'
+                ? input.status === 'partial'
+                  ? 'Самый свежий коммит в выборке:'
+                  : 'Последний коммит:'
+                : 'Дата наблюдения:'}
             </strong>{' '}
             {formatUtc(input.observed_at)}
           </div>
         )}
         <div>
-          <strong>Выборка:</strong> {formatSample(input.sample, input.id)}
+          <strong>Выборка:</strong> {formatSample(input.sample, input.id, metric.rule_version)}
         </div>
         {input.exclusions.length > 0 && (
           <div>
@@ -206,13 +207,15 @@ function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
         )}
         {input.series && input.series.length > 0 && (
           <div>
-            <strong>Коммиты по периодам:</strong> <span>{input.series.join(', ')}</span>
+            <strong>
+              {input.id === 'ACT_TREND' && input.status === 'partial'
+                ? 'Найденные коммиты по неделям:'
+                : 'Коммиты по периодам:'}
+            </strong>{' '}
+            <span>{input.series.join(', ')}</span>
           </div>
         )}
-        <div>
-          <strong>Порог:</strong> {metric.threshold ?? 'Не задан'}
-        </div>
-        {metric.explanation && <div>{metric.explanation}</div>}
+        {metric.explanation && <div>{formatReportExplanation(metric.explanation)}</div>}
         <div>
           <strong>Версия методики:</strong> <span>{metric.rule_version}</span>
         </div>

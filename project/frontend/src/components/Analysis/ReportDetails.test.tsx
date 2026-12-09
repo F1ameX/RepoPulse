@@ -81,10 +81,83 @@ function makeCategory(overrides: Partial<Category> = {}): Category {
   };
 }
 
+it('shows the backend description of what the metric measures', () => {
+  const description = 'Число полных суток с последнего коммита основной ветки до момента оценки.';
+  render(<MetricDetails metric={makeMetric({ id: 'ACT_DAYS_SINCE_LAST' }, { description })} />);
+  expect(screen.getByText(description)).toBeTruthy();
+});
+
 it('FR-13: 0 — валидное значение, не N/A', () => {
   render(<MetricDetails metric={makeMetric({ raw_value: 0 })} />);
   expect(screen.getByText('0,00')).toBeTruthy();
   expect(screen.queryByText('N/A')).toBeNull();
+});
+
+it('shows activity from an incomplete sample without displaying a score', () => {
+  const reason = {
+    code: 'GIT_TIME_LIMIT',
+    message: 'Исчерпан бюджет Git',
+    cannot_conclude: 'Полный охват неизвестен',
+  };
+  const makePartial = (input: Partial<Metric['input']>) =>
+    makeMetric(
+      { status: 'partial', reason, ...input },
+      {
+        normalized_score: null,
+        rule_version: 'rhs-mvp-1.2.0',
+      },
+    );
+  const metrics = [
+    makePartial({
+      id: 'ACT_COMMIT_FREQ',
+      raw_value: 39.827,
+      unit: 'commits_per_week',
+      sample: {
+        ...makeMetric().input.sample,
+        collected: 512,
+        total: null,
+        numerator: 512,
+        denominator: 90,
+      },
+    }),
+    makePartial({
+      id: 'ACT_DAYS_SINCE_LAST',
+      raw_value: 0,
+      unit: 'days',
+      observed_at: '2026-12-09T03:52:11Z',
+    }),
+    makePartial({ id: 'ACT_TREND', raw_value: 1.25, unit: 'ratio', series: [8, 10] }),
+  ];
+  render(<CategoryCard category={makeCategory({ status: 'partial', metrics })} defaultOpen />);
+  expect(screen.getByText('Не менее 39,82')).toBeTruthy();
+  expect(screen.getByText('Не более 0')).toBeTruthy();
+  expect(screen.getByText('Самый свежий коммит в выборке:')).toBeTruthy();
+  expect(screen.getByText('1,2500 по выборке')).toBeTruthy();
+  expect(screen.getByText('Найденные коммиты по неделям:')).toBeTruthy();
+  expect(screen.getByText(/дней: 90/)).toBeTruthy();
+  expect(screen.getAllByText('Не рассчитан')).toHaveLength(4);
+  expect(screen.queryByText('N/A')).toBeNull();
+});
+
+it('renders a zero trend score with the sample label', () => {
+  const metric = makeMetric(
+    {
+      id: 'ACT_TREND',
+      raw_value: 0,
+      status: 'partial',
+      series: [20, 0],
+      reason: {
+        code: 'GIT_TIME_LIMIT',
+        message: 'Исчерпан бюджет Git',
+        cannot_conclude: 'Окно неполное',
+      },
+    },
+    { normalized_score: null, sample_score: 0 },
+  );
+  render(<MetricDetails metric={metric} />);
+  expect(screen.getByText('Балл по выборке')).toBeTruthy();
+  expect(screen.getByText('0,0')).toBeTruthy();
+  expect(screen.queryByText('Не рассчитан')).toBeNull();
 });
 
 it('FR-13: false рендерится как «Не обнаружено», не N/A', () => {
@@ -289,7 +362,7 @@ it('FR-13: partial с причиной → причина показана ря�
       })}
     />,
   );
-  expect(screen.getByText('12,00')).toBeTruthy();
+  expect(screen.getByText('Не менее 12,00')).toBeTruthy();
   expect(screen.getAllByText(/Получена часть истории/).length).toBeGreaterThanOrEqual(1);
   expect(screen.getAllByText(/Полная оценка недоступна/).length).toBeGreaterThanOrEqual(1);
 });
@@ -314,17 +387,20 @@ it('FR-13: collected известен, total — нет → явно сказа�
   expect(sampleLine.textContent).toContain('полный объём неизвестен');
 });
 
-it('FR-10: порог и версия методики выводятся, rule — нет', () => {
+it('shows the methodology version and omits the threshold from metric details', () => {
   render(
     <MetricDetails
       metric={makeMetric(undefined, {
         rule: 'commits_in_window / weeks',
         rule_version: 'rhs-mvp-1.1.0',
         threshold: 10,
+        explanation:
+          'Частота по собранным коммитам уже достигла порога 10 коммитов в неделю. При любой большей частоте балл также равен 100.',
       })}
     />,
   );
-  expect(screen.getByText(/Порог:/).parentElement?.textContent).toContain('10');
+  expect(screen.queryByText(/порог/i)).toBeNull();
+  expect(screen.getByText('Собранных коммитов достаточно для 100 баллов по частоте.')).toBeTruthy();
   expect(screen.getByText(/Версия методики:/).parentElement?.textContent).toContain(
     'rhs-mvp-1.1.0',
   );

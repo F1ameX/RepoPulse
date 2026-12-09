@@ -305,6 +305,13 @@ it('restricts secret findings to safe evidence and does not expose extra secret 
   expect(screen.getByText('.env.local')).toBeTruthy();
 });
 
+it('displays the backend observation without the internal metric code', () => {
+  render(<ReportFindings report={report()} />);
+  const findings = within(screen.getByRole('region', { name: 'Проблемы' }));
+  expect(findings.getByText(/Найдено 0 из 3 видов сопроводительных документов/)).toBeTruthy();
+  expect(findings.queryByText(/DOC_SUPPORT_SHARE/)).toBeNull();
+});
+
 it('shows insufficient data when partial sources provide no confirmed value', () => {
   const data = report();
   data.findings = [];

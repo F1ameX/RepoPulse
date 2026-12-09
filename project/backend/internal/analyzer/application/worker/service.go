@@ -24,7 +24,7 @@ type GitSession interface {
 	Close() error
 }
 type GitSource interface {
-	Open(context.Context, domain.RepositoryMetadata) (GitSession, error)
+	OpenForAnalysis(context.Context, domain.Analysis) (GitSession, error)
 }
 
 // A source can expose a structured reason even if opening a session failed.
@@ -165,7 +165,7 @@ func (s *Service) execute(ctx context.Context, a domain.Analysis) (err error) {
 	coreUntil := minTime(a.StartedAt.Add(domain.CoreTimeLimit), *a.DeadlineAt)
 	processCtx, processCancel := context.WithDeadline(ctx, coreUntil)
 	defer processCancel()
-	git, openErr := s.git.Open(processCtx, a.Repository)
+	git, openErr := s.git.OpenForAnalysis(processCtx, a)
 	if openErr != nil {
 		if errors.Is(processCtx.Err(), context.DeadlineExceeded) {
 			return &jobError{"BUDGET_EXCEEDED"}

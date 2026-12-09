@@ -13,7 +13,7 @@ import (
 func TestHistoryDeduplicatesAndRejectsInvalidCommitterDate(t *testing.T) {
 	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	output := []byte("946684800 " + a + "\n946684800 " + a + "\n253402300800 " + b + "\n")
-	walk := parseHistory(t.Context(), output, 2)
+	walk := parseHistory(output, 2)
 	if len(walk.commits) != 1 || walk.commits[0].SHA != a || walk.code != "GIT_HISTORY_INVALID" {
 		t.Fatalf("expected one dated commit and an incomplete history: %#v", walk)
 	}

@@ -130,7 +130,7 @@ sequenceDiagram
    к GitHub. Метаданные GitHub подтверждают публичность и постоянный github_id.
    Private/404/подтверждённый
    запрет дают одинаковую ошибку; timeout/rate limit/5xx — временную ошибку.
-5. На отправку фиксируются t и окно [t−140 дней,t), default branch/SHA,
+5. На отправку фиксируются t, окно активности по версии методики (90 дней для новых анализов), default branch/SHA,
    canonical repository и версии правил. Публичность не подтверждена — job нет.
 6. При уже доказанном полном совпадении контекста Analyzer может вызвать
    Report.FindReusableReport(ReusableReportQuery(context, FreshnessKey)).
@@ -244,9 +244,14 @@ collecting_external, calculating, explaining, saving. Проценты и про
 | Проверка уязвимостей | Конкретные версии Dependency | Vulnerability с vulnerability_id, ecosystem/package/version, severity и временем получения; сведения OSV |
 | Анализаторы | Сохранённые факты, причины, выборки | 12 MetricInput по activity/documentation/testing/security/ci_cd; raw_value, sample, evidence и ограничения |
 | Score | MetricInput и версии методики | Metric.normalized_score, Category, Coverage, overall_score; неизвестность сохраняется как отсутствие/null |
-| Находки и рекомендации | Правила и каталог | Finding и Recommendation с устойчивыми ID и связями evidence_ids/finding_id |
+| Находки и рекомендации | Правила, каталог и сохранённые входы метрик | Finding и Recommendation с устойчивыми ID и связями evidence_ids/finding_id. Описание находки содержит понятное наблюдение по входу метрики |
 | Объяснение | Допустимые ID вариантов каталога | Explanation: ai/fallback, модель, причина, версии; AI не меняет Score и не создаёт действия |
 | Сохранение | Входы и результаты одного анализа | Snapshot, Report, completed и report_id в одной транзакции |
+
+В отчёте `Metric.description` описывает, что измеряет каждый показатель FR-09.
+При выдаче ранее сохранённого отчёта Report дополняет отсутствующие описания
+и обновляет старые шаблонные тексты находок по сохранённым входам. Расчёт
+оценок и сбор данных при чтении не выполняются.
 
 HTTP-адаптер GigaChat (#18537) получает только отдельную проекцию готовых пар
 и допустимых текстов, предварительно отрендеренных каталогом из безопасных
@@ -312,7 +317,8 @@ status checks из применимых правил основной ветки
 Требования code review в число status checks не входят. Без подключённого
 сборщика история Actions и правила ветки имеют статус `unavailable`.
 
-Для `CI_SUCCESS_RATE` из runs, созданных в окне `[t−140 дней, t)`,
+Для `CI_SUCCESS_RATE` из runs, созданных в окне анализа
+(`[t−90 дней, t)` с rhs-mvp-1.2.0, `[t−140 дней, t)` в rhs-mvp-1.1.0),
 выбирается попытка с наибольшим номером среди завершённых до `t`.
 `success` входит в числитель и знаменатель. `failure`, `timed_out`,
 `action_required`, `startup_failure` и `stale` входят в знаменатель.

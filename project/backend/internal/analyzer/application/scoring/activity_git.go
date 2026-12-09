@@ -18,6 +18,11 @@ func (e *Engine) ActivityFromGit(analysis domain.Analysis, data domain.GitData) 
 	if last := collected.LastCommit; last != nil {
 		facts.LastCommitAt = &last.CommittedAt
 		facts.LastCommitConfirmed = history.Status != "complete"
+	} else if analysis.Versions.Methodology == domain.Activity90Methodology && collected.LatestObserved != nil {
+		facts.LastCommitAt = &collected.LatestObserved.CommittedAt
+	}
+	if analysis.Versions.Methodology == domain.Activity90Methodology && history.Status != "complete" {
+		facts.Periods = collected.ObservedPeriods
 	}
 	return e.Activity(analysis.AssessmentAt, collected.Window, analysis.Versions, facts)
 }

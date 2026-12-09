@@ -259,3 +259,15 @@ it('возвращает null, если в отчёте нет категори�
   );
   expect(container.firstChild).toBeNull();
 });
+
+it.each([
+  { version: 'rhs-mvp-1.1.0', duration: 20, label: 'недель: 20' },
+  { version: 'rhs-mvp-1.2.0', duration: 90, label: 'дней: 90' },
+])('показывает единицу окна частоты для $version', ({ version, duration, label }) => {
+  const metric = makeMetric('ACT_COMMIT_FREQ', 3);
+  metric.rule_version = version;
+  metric.input.sample.numerator = 39;
+  metric.input.sample.denominator = duration;
+  render(<ActivityMetrics report={makeReport([metric])} />);
+  expect(screen.getByText(new RegExp(label))).toBeTruthy();
+});

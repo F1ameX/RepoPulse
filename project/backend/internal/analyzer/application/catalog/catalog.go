@@ -30,7 +30,7 @@ var rules = []rule{
 	{"CI_REQUIRED_CHECKS", "Нет обязательных CI-проверок", "Изменения могут попадать в основную ветку без обязательных проверок.", "Настройте обязательные status checks для основной ветки.", "Обязательная проверка изменений перед включением в основную ветку.", "medium", "middle", "low"},
 }
 
-// Build changes only findings, recommendations and explanation metadata.
+// Build populates descriptions, findings, recommendations and explanation metadata.
 // Scores, weights, facts and coverage remain the calculator's responsibility.
 func Build(r *domain.ReportData, v domain.Versions, vulnerabilities []domain.Vulnerability) error {
 	if v.RecommendationCatalog != Version || v.ExplanationSchema != SelectionVersion || v.Prompt != SelectionVersion {
@@ -63,7 +63,7 @@ func Build(r *domain.ReportData, v domain.Versions, vulnerabilities []domain.Vul
 					}
 				}
 				finding := domain.Finding{ID: spec.id, RuleID: spec.id, Category: category.ID, Title: spec.title,
-					Description: fmt.Sprintf("Оценка подтверждённого показателя %s — %g баллов, ниже порога %g.", spec.id, *metric.NormalizedScore, threshold),
+					Description: metric.Input.FindingDescription(),
 					Severity:    spec.severity, PossibleConsequence: spec.consequence, EvidenceIDs: evidence, Vulnerabilities: []domain.Vulnerability{}}
 				if spec.id == "SEC_VULN_RISK" {
 					finding.Vulnerabilities = append(finding.Vulnerabilities, vulnerabilities...)
@@ -85,6 +85,7 @@ func Build(r *domain.ReportData, v domain.Versions, vulnerabilities []domain.Vul
 		}
 	}
 	r.Findings, r.Recommendations = findings, recommendations
+	r.PopulateDescriptions()
 	r.Explanation = domain.Explanation{Mode: "deterministic_fallback", FallbackReason: new("ai_not_configured"),
 		CatalogVersion: v.RecommendationCatalog, SchemaVersion: v.ExplanationSchema, PromptVersion: v.Prompt}
 	if len(findings) == 0 {

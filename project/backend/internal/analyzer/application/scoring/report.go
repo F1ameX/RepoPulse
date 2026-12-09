@@ -26,6 +26,10 @@ func (e *Engine) Calculate(ctx context.Context, a domain.Analysis, data domain.S
 	if err := data.Validate(); err != nil {
 		return domain.ReportData{}, err
 	}
+	e, err := e.ForVersions(a.Versions)
+	if err != nil {
+		return domain.ReportData{}, err
+	}
 	var activityInputs []domain.MetricInput
 	for _, input := range data.Inputs {
 		if strings.HasPrefix(input.ID, "ACT_") {

@@ -67,7 +67,12 @@ func (s *Service) FindReusableReport(ctx context.Context, verified domain.Verifi
 	if !ok {
 		return domain.Report{}, domain.ErrNotFound
 	}
-	return repository.FindReusable(ctx, owner, body, hash)
+	report, err := repository.FindReusable(ctx, owner, body, hash)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	report.PopulateDescriptions()
+	return report, nil
 }
 
 func (s *Service) GetReport(ctx context.Context, verified domain.VerifiedContext, id string) (domain.Report, error) {
@@ -90,5 +95,6 @@ func (s *Service) GetReport(ctx context.Context, verified domain.VerifiedContext
 	if !account && !guest {
 		return domain.Report{}, domain.ErrNotFound
 	}
+	report.PopulateDescriptions()
 	return report, nil
 }

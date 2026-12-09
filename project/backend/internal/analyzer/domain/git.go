@@ -13,6 +13,8 @@ type GitData struct {
 	Files       []GitFile
 	Commits     []GitCommit
 	MainCommits []ActivityCommit
+	// PinnedCommit records HEAD independently of the bounded ancestry walk.
+	PinnedCommit *ActivityCommit
 	// MainWalkComplete records a successful traversal of the pinned commit.
 	// It can prove the last commit even when fetching other refs was incomplete.
 	MainWalkComplete bool

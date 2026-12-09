@@ -148,7 +148,7 @@ func secretDescription(kind string) string { return "Potential secret: " + kind 
 
 func (s Snapshot) Validate() error {
 	if !ValidID(s.ID) || !ValidID(s.AnalysisID) || s.AssessmentAt.IsZero() ||
-		!s.Window.Until.Equal(s.AssessmentAt) || !s.Window.From.Equal(s.AssessmentAt.Add(-140*24*time.Hour)) {
+		!s.Window.Equal(s.Versions.ActivityWindow(s.AssessmentAt)) {
 		return invalid("snapshot metadata")
 	}
 	if err := s.Owner.Validate(); err != nil {
@@ -420,7 +420,8 @@ func (r Result) Validate(a Analysis) error {
 		}
 		for _, m := range c.Metrics {
 			if metricCategories[m.Input.ID] != c.ID || metrics[m.Input.ID] ||
-				!equalJSON(m.Input, inputs[m.Input.ID]) || !validScore(m.NormalizedScore) {
+				!equalJSON(m.Input, inputs[m.Input.ID]) || !validScore(m.NormalizedScore) || !validScore(m.SampleScore) ||
+				(m.SampleScore != nil && (m.Input.ID != "ACT_TREND" || m.Input.Status != "partial" || m.NormalizedScore != nil)) {
 				return invalid("report metric")
 			}
 			metrics[m.Input.ID] = true

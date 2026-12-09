@@ -70,7 +70,7 @@ type source struct {
 	err   error
 }
 
-func (s *source) Open(context.Context, domain.RepositoryMetadata) (GitSession, error) {
+func (s *source) OpenForAnalysis(context.Context, domain.Analysis) (GitSession, error) {
 	s.opens++
 	if s.err != nil {
 		return nil, s.err

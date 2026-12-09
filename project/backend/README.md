@@ -241,7 +241,7 @@ go test -race ./internal/analyzer/adapter/out/gigachat ./internal/analyzer/appli
 ## Расчёт Score и воспроизведение снимка
 
 Модуль `internal/analyzer/application/scoring` считает три метрики активности
-и категорию по конфигурации `rhs-mvp-1.1.0`, проверяет версии и повторяет расчёт
+и категорию по конфигурации из принятой версии анализа (`rhs-mvp-1.1.0` или `rhs-mvp-1.2.0`), проверяет версии и повторяет расчёт
 по сохранённому снимку. Данные подготовленного Git-сборщика принимает через
 `Engine.Activity`; готовые `MetricInput` — через `Engine.ActivityFromInputs`.
 [Входы, формулы, полнота, версии и подключение](../../docs/architecture/activity-scoring.md).
@@ -296,7 +296,7 @@ OSV или GitHub. Несовместимая версия конфигурац�
 | `ANALYZER_DATABASE_TIMEOUT` | `5s` | Analyzer; срок открытия подключения |
 | `ANALYZER_POLL_INTERVAL` | `1s` | Пауза пустой очереди, максимум 1 минута |
 | `ANALYZER_TIMEOUT` | `320s` | Общий срок job, включая Git, обработку, объяснение и сохранение |
-| `ANALYZER_GIT_TIMEOUT` | `60s` | Вся фаза Git: сеть и локальное чтение дерева/истории; входит в общий срок job |
+| `ANALYZER_GIT_TIMEOUT` | `60s` | Общий срок операций Git вне отдельного сбора графа активности профиля `github-mvp-1.2.0` |
 | `ANALYZER_GIT_MAX_BYTES` | `104857600` | Прочитанные из сети Git-данные, байты |
 | `ANALYZER_GIT_MAX_PATHS` | `50000` | Пути дерева зафиксированной ревизии |
 | `ANALYZER_GIT_MAX_COMMITS` | `10000` | Уникальные коммиты из объявленных heads/tags и зафиксированной ревизии |
@@ -308,8 +308,9 @@ OSV или GitHub. Несовместимая версия конфигурац�
 В Bash: `HTTP_ADDR=127.0.0.1:9090 go run ./cmd/api`.
 
 Для API запуска нужны ANALYZER_DATABASE_URL, применённые миграции и
-ANALYZER_VERSIONS. В Bash JSON задаётся с внешними одинарными кавычками:
-`export ANALYZER_VERSIONS='{"schema":"mvp-contract-1.1.0","methodology":"rhs-mvp-1.1.0","scoring_config":"rhs-mvp-1.1.0","collector_profile":"github-mvp-1.1.0","secret_rules":"secrets-mvp-1.0.0","recommendation_catalog":"recommendations-mvp-1.0.0","explanation_schema":"catalog-selection-1.0.0","prompt":"catalog-selection-1.0.0"}'`.
+ANALYZER_VERSIONS. В профиле `github-mvp-1.2.0` граф активности имеет отдельные
+лимиты в 50 000 коммитов и 120 с внутри общего бюджета job. В Bash JSON задаётся с внешними одинарными кавычками:
+`export ANALYZER_VERSIONS='{"schema":"mvp-contract-1.1.0","methodology":"rhs-mvp-1.2.0","scoring_config":"rhs-mvp-1.2.2","collector_profile":"github-mvp-1.2.0","secret_rules":"secrets-mvp-1.0.0","recommendation_catalog":"recommendations-mvp-1.0.0","explanation_schema":"catalog-selection-1.0.0","prompt":"catalog-selection-1.0.0"}'`.
 Укажите версии фактически выбранных правил. API фиксирует их при принятии и
 не заменяет текущими при чтении. Docker Compose передаёт эти настройки API;
 вне Compose их задаёт разработчик, миграции применяются через Goose вручную.
@@ -484,7 +485,7 @@ JSON Schema и `.proto` разделены по сервисам в `contracts/`
 HTTP, нормализация реальных входов и история профиля подключаются отдельными задачами.
 
 - `CreateAccepted` сохраняет уже проверенный репозиторий, серверные UUID,
-  Owner из доверенного Auth VerifiedContext, момент оценки, окно 140 дней и версии.
+  Owner из доверенного Auth VerifiedContext, момент оценки, окно активности по принятой методике и версии.
   Повтор пары Owner/request_id возвращает прежний анализ; другой URL отклоняется.
   Это операция хранения принятого задания, а не полный HTTP CreateAnalysis:
   резервация отправки до GitHub и обработка переноса URL относятся к его оркестрации.

@@ -187,7 +187,7 @@ scan:
 	} else {
 		total := len(commits)
 		source.Sample.Total = &total
-		_ = input.RawValue.UnmarshalJSON([]byte(fmt.Sprint(matches)))
+		input.RawValue = domain.NewIntegerScalar(matches)
 		input.EvidenceTotal = &totalMatches
 		source.Sample.Numerator, source.Sample.Denominator = &exact, &matches
 	}

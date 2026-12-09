@@ -1,4 +1,4 @@
-import type { Coverage, DataStatus, MetricId, Sample } from '@/types';
+import type { Coverage, DataStatus, MetricId, MetricInput, Sample } from '@/types';
 
 export const STATUS_LABELS: Record<DataStatus, string> = {
   complete: 'Полные данные',
@@ -81,7 +81,27 @@ export function formatRawValue(id: MetricId, raw: unknown): string {
   return 'N/A';
 }
 
-export function formatSample(sample: Sample, id: MetricId): string {
+export function formatActivityObservation(input: MetricInput, formatted: string): string {
+  if (input.status !== 'partial') return formatted;
+
+  switch (input.id) {
+    case 'ACT_COMMIT_FREQ':
+      if (typeof input.raw_value === 'number' && Number.isFinite(input.raw_value)) {
+        const lowerBound = Math.floor(input.raw_value * 100) / 100;
+        return `Не менее ${formatRawValue(input.id, lowerBound)}`;
+      }
+      return input.sample.collected === 0 ? 'Коммиты за окно в выборке не найдены' : formatted;
+    case 'ACT_DAYS_SINCE_LAST':
+      return typeof input.raw_value === 'number' ? `Не более ${formatted}` : formatted;
+    case 'ACT_TREND':
+      if (typeof input.raw_value === 'number') return `${formatted} по выборке`;
+      return input.series.length > 0 ? 'Коэффициент по выборке не определён' : formatted;
+    default:
+      return formatted;
+  }
+}
+
+export function formatSample(sample: Sample, id: MetricId, ruleVersion: string): string {
   const { collected, total, numerator, denominator, excluded, excluded_reason } = sample;
   const parts: string[] = [];
   if (collected !== null) parts.push(`собрано: ${collected}`);
@@ -97,7 +117,8 @@ export function formatSample(sample: Sample, id: MetricId): string {
     parts.push(`${id === 'ACT_COMMIT_FREQ' ? 'коммитов' : 'числитель'}: ${numerator}`);
   }
   if (denominator !== null) {
-    parts.push(`${id === 'ACT_COMMIT_FREQ' ? 'недель' : 'знаменатель'}: ${denominator}`);
+    const frequencyUnit = ruleVersion === 'rhs-mvp-1.2.0' ? 'дней' : 'недель';
+    parts.push(`${id === 'ACT_COMMIT_FREQ' ? frequencyUnit : 'знаменатель'}: ${denominator}`);
   }
   if (excluded !== null) {
     parts.push(`исключено: ${excluded}${excluded_reason ? ` (${excluded_reason})` : ''}`);

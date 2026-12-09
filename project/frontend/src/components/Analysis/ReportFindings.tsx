@@ -1,6 +1,7 @@
 import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Button, Message } from '@/components';
 import { isSafeUrl } from '@/lib/metricFormatting';
+import { formatReportExplanation } from '@/lib/reportPresentation';
 import {
   CATEGORY_LABELS,
   COMPLEXITY_LABELS,
@@ -297,7 +298,7 @@ export function ReportFindings({
                   <p>Действительность реквизитов не проверялась</p>
                 )}
                 <>
-                  <p>{finding.description}</p>
+                  <p>{formatReportExplanation(finding.description)}</p>
                   <MetadataList
                     className={styles.metadataProse}
                     fields={[['Возможное последствие', finding.possible_consequence]]}

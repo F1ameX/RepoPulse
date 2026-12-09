@@ -477,8 +477,8 @@ func TestConfigurationIsDecodedAndChecked(t *testing.T) {
 		{"missing threshold", `"ACT_COMMIT_FREQ":50,`, ``},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			changed := strings.Replace(string(defaultConfig), test.from, test.to, 1)
-			if changed == string(defaultConfig) {
+			changed := strings.Replace(string(legacyConfig), test.from, test.to, 1)
+			if changed == string(legacyConfig) {
 				t.Fatal("bad mutation")
 			}
 			if _, err := Load(strings.NewReader(changed)); !errors.Is(err, domain.ErrInvalidData) {
@@ -486,13 +486,13 @@ func TestConfigurationIsDecodedAndChecked(t *testing.T) {
 			}
 		})
 	}
-	for _, value := range []string{"null", "{}", string(defaultConfig) + "{}", string(defaultConfig) + "garbage"} {
+	for _, value := range []string{"null", "{}", string(legacyConfig) + "{}", string(legacyConfig) + "garbage"} {
 		if _, err := Load(strings.NewReader(value)); !errors.Is(err, domain.ErrInvalidData) {
 			t.Fatal(err)
 		}
 	}
 	// Prove parameters/weights are read from the supplied version, not hardcoded.
-	changed := strings.Replace(string(defaultConfig), `"max":10`, `"max":20`, 1)
+	changed := strings.Replace(string(legacyConfig), `"max":10`, `"max":20`, 1)
 	changed = strings.ReplaceAll(changed, "rhs-mvp-1.1.0", "rhs-test-2")
 	custom, err := Load(strings.NewReader(changed))
 	if err != nil {
@@ -531,7 +531,7 @@ func TestTrendApplicabilityAndCounterOverflow(t *testing.T) {
 }
 
 func TestAvailableWeightsComeFromVersionedConfig(t *testing.T) {
-	changed := strings.Replace(string(defaultConfig), `"weight":0.35`, `"weight":0.7`, 1)
+	changed := strings.Replace(string(legacyConfig), `"weight":0.35`, `"weight":0.7`, 1)
 	changed = strings.ReplaceAll(changed, "rhs-mvp-1.1.0", "rhs-test-weights")
 	e, err := Load(strings.NewReader(changed))
 	if err != nil {
@@ -548,7 +548,7 @@ func TestAvailableWeightsComeFromVersionedConfig(t *testing.T) {
 	}
 	closeNumber(t, category.Score, (.35*100/math.E)/(.7+.35))
 	// Relative weights remain valid at large scales; intermediate products cannot overflow.
-	changed = strings.ReplaceAll(string(defaultConfig), `"weight":0.35`, `"weight":3e307`)
+	changed = strings.ReplaceAll(string(legacyConfig), `"weight":0.35`, `"weight":3e307`)
 	changed = strings.Replace(changed, `"weight":0.3,`, `"weight":3e307,`, 1)
 	e, err = Load(strings.NewReader(changed))
 	if err != nil {

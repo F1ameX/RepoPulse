@@ -12,7 +12,7 @@ func TestGitIgnoresExactDuplicatesAndDropsConflictingObjects(t *testing.T) {
 	if err == nil || len(refs) != 2 || refs[0].Name != "refs/heads/one" || refs[1].Name != "refs/tags/v1" {
 		t.Fatalf("ref conflict not isolated: %+v, %v", refs, err)
 	}
-	walk := parseHistory(t.Context(), []byte("1 "+a+"\n1 "+a+"\n2 "+b+"\n3 "+b+"\n4 "+c+"\n"), 3)
+	walk := parseHistory([]byte("1 "+a+"\n1 "+a+"\n2 "+b+"\n3 "+b+"\n4 "+c+"\n"), 3)
 	if walk.code != "GIT_HISTORY_INVALID" || len(walk.commits) != 2 || walk.commits[0].SHA != a || walk.commits[1].SHA != c {
 		t.Fatalf("commit conflict not isolated: %+v", walk)
 	}

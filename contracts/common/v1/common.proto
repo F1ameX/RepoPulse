@@ -134,6 +134,7 @@ message Evidence {
 
 message MetricInput {
   string id = 1;
+  // Partial activity may carry a value calculated from the observed sample.
   google.protobuf.Value raw_value = 2;
   string unit = 3;
   string status = 4;
@@ -144,6 +145,7 @@ message MetricInput {
   repeated Evidence evidence = 9;
   bool evidence_limited = 10;
   optional int32 evidence_total = 11;
+  // For partial commit recency, the latest observed commit in the sample.
   google.protobuf.Timestamp observed_at = 12;
   repeated ExcludedCount exclusions = 13;
 }

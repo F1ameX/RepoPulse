@@ -458,3 +458,91 @@ func sameNumber(a, b *float64) bool {
 	}
 	return math.Abs(*a-*b) < 1e-9
 }
+
+func TestNewActivityWindowAcrossStorageReplayAndHTTP(t *testing.T) {
+	pool := testDatabase(t)
+	pg := repository.NewPostgres(pool)
+	store := storage.NewService(pg)
+	fixture, _ := loadFixtures(t)
+	versions := fixture.Versions
+	versions.Methodology, versions.ScoringConfig = domain.Activity90Methodology, domain.Activity90Methodology
+	owner := domain.NewID()
+	if _, err := pool.Exec(t.Context(), "INSERT INTO auth.principals(id,kind,created_at) VALUES ($1,'guest',now())", owner); err != nil {
+		t.Fatal(err)
+	}
+	a, err := store.CreateAccepted(t.Context(), identity(owner, "guest"), domain.NewID(), fixture.Repository, versions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Window.Until.Sub(a.Window.From) != 90*24*time.Hour {
+		t.Fatalf("analysis activity window = %+v", a.Window)
+	}
+	commits := make([]domain.ActivityCommit, 0, 6)
+	for i, days := range []int{100, 91, 90, 14, 7, 0} {
+		commits = append(commits, domain.ActivityCommit{
+			SHA: fmt.Sprintf("%040x", i+1), CommittedAt: a.AssessmentAt.Add(-time.Duration(days) * 24 * time.Hour),
+		})
+	}
+	data := domain.GitData{
+		Repository: a.Repository, MainCommits: commits,
+		Files: []domain.GitFile{{Path: ".github/workflows/ci.yml", Mode: "100644"}},
+		Sources: []domain.SourceState{
+			{Source: "git", Scope: domain.GitTreeScope, Status: "complete"},
+			{Source: "git", Scope: domain.ActivityHistoryScope, Status: "complete"},
+		},
+	}
+	engine, err := scoring.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ciSource := ciCollectorFunc(func(_ context.Context, a domain.Analysis) (ci.ExternalData, error) {
+		inWindow := a.Window.From
+		tooOld := inWindow.Add(-time.Second)
+		return ci.ExternalData{
+			Actions: domain.SourceState{Status: "complete"},
+			Attempts: []ci.Attempt{
+				{RunID: 1, Number: 1, CreatedAt: inWindow, CompletedAt: inWindow.Add(time.Hour), Conclusion: "success"},
+				{RunID: 2, Number: 1, CreatedAt: tooOld, CompletedAt: tooOld.Add(time.Hour), Conclusion: "failure"},
+			},
+		}, nil
+	})
+	runner := worker.NewService(pg, &snapshotSource{session: &snapshotSession{data: data}},
+		activity.NewProcessorWithCI(engine, ciSource), store, time.Minute)
+	if worked, err := runner.RunOnce(t.Context()); err != nil || !worked {
+		t.Fatalf("worker: %v", err)
+	}
+	stored, err := store.GetResult(t.Context(), identity(owner, "guest"), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := engine.Replay(t.Context(), stored.Snapshot)
+	if err != nil || !reflect.DeepEqual(stored.Report.Categories, replayed.Categories) {
+		t.Fatalf("replay changed activity or CI: %v", err)
+	}
+	response := reportHTTPReader(t, pool, owner)(stored.Report.ID, "owner")
+	if response.Code != http.StatusOK {
+		t.Fatalf("HTTP %d: %s", response.Code, response.Body)
+	}
+	var report domain.Report
+	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	freq, trend := report.Categories[0].Metrics[0], report.Categories[0].Metrics[2]
+	raw, _ := freq.Input.RawValue.MarshalJSON()
+	var frequency float64
+	if err := json.Unmarshal(raw, &frequency); err != nil || frequency != 3.0*7/90 ||
+		freq.Input.Sample.Numerator == nil || *freq.Input.Sample.Numerator != 3 ||
+		freq.Input.Sample.Denominator == nil || *freq.Input.Sample.Denominator != 90 {
+		t.Fatalf("wrong frequency at 90-day boundaries: %+v, raw=%s", freq.Input.Sample, raw)
+	}
+	if !report.Window.Equal(a.Window) || !freq.Input.Window.Equal(a.Window) ||
+		len(trend.Input.Series) != 12 || trend.Input.Series[10] != 1 || trend.Input.Series[11] != 1 {
+		t.Fatalf("wrong window or weekly periods: %+v", trend.Input)
+	}
+	rate := report.Categories[4].Metrics[1]
+	if rate.NormalizedScore == nil || *rate.NormalizedScore != 100 ||
+		rate.Input.Window == nil || !rate.Input.Window.Equal(a.Window) ||
+		rate.Input.Sample.Denominator == nil || *rate.Input.Sample.Denominator != 1 {
+		t.Fatalf("CI included a run outside the 90-day window: %+v", rate)
+	}
+}

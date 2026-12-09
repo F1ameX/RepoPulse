@@ -37,6 +37,11 @@ func TestTwelveRuleBoundaries(t *testing.T) {
 	}
 	for index, spec := range rules {
 		t.Run(spec.id, func(t *testing.T) {
+			description := report.Categories[index].Metrics[0].Description
+			findingDescription := report.Findings[index].Description
+			if description == "" || findingDescription == "" || strings.Contains(findingDescription, spec.id) {
+				t.Fatalf("missing user-facing text for %s", spec.id)
+			}
 			for _, tc := range []struct {
 				status string
 				score  *float64

@@ -11,6 +11,17 @@ export function formatReportReason(reason: Reason | null | undefined): string {
     .join(' ');
 }
 
+export function formatReportExplanation(value: string): string {
+  if (
+    value.startsWith('Частота по собранным коммитам уже достигла порога ') &&
+    value.endsWith('При любой большей частоте балл также равен 100.')
+  ) {
+    return 'Собранных коммитов достаточно для 100 баллов по частоте.';
+  }
+
+  return value.replace(/, ниже порога \d+(?:[.,]\d+)?\.$/u, '.');
+}
+
 export function isReportScore(value: unknown): value is number | null {
   return (
     value === null ||

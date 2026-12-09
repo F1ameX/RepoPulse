@@ -1,6 +1,7 @@
 import type { Dependency, Metric, SourceState } from '@/types';
 import { formatUtc } from '@/lib/analysisView';
 import {
+  formatActivityObservation,
   formatRawValue,
   formatSample,
   isKnownStatus,
@@ -8,7 +9,7 @@ import {
   roundHalfUp,
   STATUS_LABELS,
 } from '@/lib/metricFormatting';
-import { formatReportReason } from '@/lib/reportPresentation';
+import { formatReportExplanation, formatReportReason } from '@/lib/reportPresentation';
 import { EvidenceList } from './EvidenceList';
 import { SecurityDetails } from './SecurityDetails';
 import styles from './Analysis.module.css';
@@ -31,6 +32,8 @@ export function MetricDetails({
   dependencies?: Dependency[];
 }) {
   const { input } = metric;
+  const sampleScore = metric.normalized_score === null ? (metric.sample_score ?? null) : null;
+  const displayedScore = metric.normalized_score ?? sampleScore;
   const title = label ?? METRIC_LABELS[input.id] ?? input.id;
   const unit =
     input.unit === 'commits_per_week'
@@ -72,7 +75,7 @@ export function MetricDetails({
             ? 'В проверенной части совпадений не обнаружено'
             : 'Не определён';
 
-  const displayRaw =
+  const formattedRaw =
     input.id === 'SEC_SECRETS'
       ? secretScanResult
       : input.id === 'SEC_SAST' && !isUnavailable && typeof input.raw_value === 'boolean'
@@ -84,6 +87,7 @@ export function MetricDetails({
         : isUnavailable
           ? 'N/A'
           : formatRawValue(input.id, input.raw_value);
+  const displayRaw = formatActivityObservation(input, formattedRaw);
   const showUnit = !isUnavailable && !!unit && !displayRaw.endsWith('%');
 
   const reason = formatReportReason(input.reason);
@@ -134,15 +138,17 @@ export function MetricDetails({
             {showUnit && <span> {unit}</span>}
           </div>
           <div>
-            <span className={styles.metricCaption}>Балл</span>
-            <span key={metric.normalized_score} className={`${styles.metricValue} stateEnter`}>
-              {metric.normalized_score === null
+            <span className={styles.metricCaption}>
+              {sampleScore === null ? 'Балл' : 'Балл по выборке'}
+            </span>
+            <span key={displayedScore} className={`${styles.metricValue} stateEnter`}>
+              {displayedScore === null
                 ? input.status === 'complete' &&
                   input.raw_value === null &&
                   input.sample.denominator === 0
                   ? 'Не рассчитан: нет объектов для расчёта'
                   : 'Не рассчитан'
-                : roundHalfUp(metric.normalized_score, 1).replace('.', ',')}
+                : roundHalfUp(displayedScore, 1).replace('.', ',')}
             </span>
           </div>
         </div>
@@ -173,6 +179,7 @@ export function MetricDetails({
           </div>
         )}
 
+        {metric.description && <div className={styles.hint}>{metric.description}</div>}
         {reason && <div className={styles.naReason}>{reason}</div>}
         <div>
           <strong>Состояние:</strong> <span>{STATUS_LABELS[input.status]}</span>
@@ -188,13 +195,17 @@ export function MetricDetails({
         {input.observed_at && (
           <div>
             <strong>
-              {input.id === 'ACT_DAYS_SINCE_LAST' ? 'Последний коммит:' : 'Дата наблюдения:'}
+              {input.id === 'ACT_DAYS_SINCE_LAST'
+                ? input.status === 'partial'
+                  ? 'Самый свежий коммит в выборке:'
+                  : 'Последний коммит:'
+                : 'Дата наблюдения:'}
             </strong>{' '}
             {formatUtc(input.observed_at)}
           </div>
         )}
         <div>
-          <strong>Выборка:</strong> {formatSample(input.sample, input.id)}
+          <strong>Выборка:</strong> {formatSample(input.sample, input.id, metric.rule_version)}
         </div>
         {input.exclusions.length > 0 && (
           <div>
@@ -204,13 +215,17 @@ export function MetricDetails({
         )}
         {input.series && input.series.length > 0 && (
           <div>
-            <strong>Коммиты по периодам:</strong> <span>{input.series.join(', ')}</span>
+            <strong>
+              {input.id === 'ACT_TREND' && input.status === 'partial'
+                ? 'Найденные коммиты по неделям:'
+                : 'Коммиты по периодам:'}
+            </strong>{' '}
+            <span>{input.series.join(', ')}</span>
           </div>
         )}
-        <div>
-          <strong>Порог:</strong> {metric.threshold ?? 'Не задан'}
-        </div>
-        {!sharedExplanationId && metric.explanation && <div>{metric.explanation}</div>}
+        {!sharedExplanationId && metric.explanation && (
+          <div>{formatReportExplanation(metric.explanation)}</div>
+        )}
         <div>
           <strong>Версия методики:</strong> <span>{metric.rule_version}</span>
         </div>
