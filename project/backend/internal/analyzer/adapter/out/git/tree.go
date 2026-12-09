@@ -164,23 +164,47 @@ func (s *Session) readTree(ctx context.Context, fetchCode string, empty bool) {
 
 func (s *Session) fetchPinnedBlobs(ctx context.Context, remote string, files []domain.GitFile) {
 	var wanted strings.Builder
+	seen := map[string]bool{}
 	for _, file := range files {
-		if (file.Mode != "100644" && file.Mode != "100755") || !hash(file.ObjectSHA) {
+		if (file.Mode != "100644" && file.Mode != "100755") || !hash(file.ObjectSHA) || seen[file.ObjectSHA] {
 			continue
 		}
 		switch file.Path {
 		case "package.json", "package-lock.json", "pom.xml", "go.mod":
 		default:
-			name, ok := strings.CutPrefix(file.Path, ".github/workflows/")
-			if !ok || strings.Contains(name, "/") ||
-				(!strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml")) {
+			if !sastConfigurationPath(file.Path) {
 				continue
 			}
 		}
+		seen[file.ObjectSHA] = true
 		wanted.WriteString(file.ObjectSHA + "\n")
 	}
-	if wanted.Len() > 0 {
+	if wanted.Len() == 0 || ctx.Err() != nil {
+		return
+	}
+
+	// Check the objects together to keep local inspection inside the acquisition budget.
+	objects, err := s.command(ctx, wanted.String(), int64(len(seen))*64, "cat-file", "--batch-check=%(objectname) %(objecttype)")
+	if err == nil {
+		wanted.Reset()
+		for line := range strings.SplitSeq(string(objects), "\n") {
+			if sha, missing := strings.CutSuffix(line, " missing"); missing && seen[sha] {
+				wanted.WriteString(sha + "\n")
+			}
+		}
+	}
+	if wanted.Len() > 0 && ctx.Err() == nil {
 		_, _ = s.command(ctx, wanted.String(), 1<<20, "fetch", "--stdin", "--no-tags",
 			"--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head", remote)
 	}
+}
+
+// sastConfigurationPath includes composite-action manifests even outside .github.
+// Only blobs from the already pinned tree are fetched, never external actions.
+func sastConfigurationPath(name string) bool {
+	base, workflow := strings.CutPrefix(name, ".github/workflows/")
+	if workflow && !strings.Contains(base, "/") && (strings.HasSuffix(base, ".yml") || strings.HasSuffix(base, ".yaml")) {
+		return true
+	}
+	return name == "action.yml" || name == "action.yaml" || strings.HasSuffix(name, "/action.yml") || strings.HasSuffix(name, "/action.yaml")
 }

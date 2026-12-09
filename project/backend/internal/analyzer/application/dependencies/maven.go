@@ -132,7 +132,7 @@ func parseMaven(contents []byte) result {
 	for _, d := range pom.Managed {
 		scope, ok := expand(d.Scope)
 		if ok && scope == "import" {
-			r.issue("MAVEN_EXTERNAL_BOM", "Импортируемый BOM не разрешается локальным профилем")
+			r.issue("MAVEN_EXTERNAL_BOM", "pom.xml импортирует BOM — внешний список версий. Сервис читает только корневой pom.xml и не загружает BOM; список зависимостей может быть неполным")
 			continue
 		}
 		key, ok := keyOf(d)
@@ -149,10 +149,10 @@ func parseMaven(contents []byte) result {
 		managed[key] = version
 	}
 	if pom.Parent != nil {
-		r.issue("MAVEN_EXTERNAL_PARENT", "Внешний parent не разрешается; сохранены только доступные локальные декларации")
+		r.issue("MAVEN_EXTERNAL_PARENT", "pom.xml ссылается на родительский POM. Сервис не загружает родительские POM: учтены только зависимости и версии, доступные в корневом pom.xml")
 	}
 	if pom.Profiles != nil {
-		r.issue("MAVEN_PROFILES_UNSUPPORTED", "Активация Maven profiles не моделируется")
+		r.issue("MAVEN_PROFILES_UNSUPPORTED", "В pom.xml есть Maven profiles. Сервис не определяет активные профили и не проверяет зависимости внутри них")
 	}
 	for _, d := range pom.Dependencies {
 		key, ok := keyOf(d)
@@ -176,7 +176,7 @@ func parseMaven(contents []byte) result {
 			source = "maven_dependency_management"
 		}
 		if !ok || version == "" || strings.ContainsAny(version, "[](),$ \t\r\n") || strings.Contains(strings.ToUpper(version), "SNAPSHOT") || version == "LATEST" || version == "RELEASE" {
-			r.issue("MAVEN_VERSION_UNRESOLVED", "Версия Maven-зависимости требует внешних данных, содержит диапазон, SNAPSHOT или неразрешённое свойство")
+			r.issue("MAVEN_VERSION_UNRESOLVED", "Для части Maven-зависимостей нельзя определить точную версию: она задана диапазоном, SNAPSHOT, неизвестным свойством или во внешнем parent/BOM. Эти зависимости не проверены")
 			continue
 		}
 		r.deps = append(r.deps, dependency("Maven", key.group+":"+key.artifact, version, "pom.xml", source))

@@ -22,9 +22,10 @@ Processor возвращает типизированные SnapshotData и Repo
 объяснения есть отдельный метод `worker.Explainer`; при его ошибке можно
 сохранить заранее подготовленный deterministic_fallback. Сетевой клиент GigaChat
 реализован в `adapter/out/gigachat`; его OAuth-компонент работает вне job.
-Строгий каталог/валидатор #18536 подключается через
-`application/explanation.Catalog`. Пока эта зависимость отсутствует, штатный
-Analyzer сохраняет fallback без генерации; сквозной AI-путь ещё не готов.
+Штатный Analyzer подключает application/explanation.RecommendationCatalog
+через интерфейс application/explanation.Catalog. Используются существующие
+варианты каталога и общий строгий валидатор ответа. При отсутствии реквизитов,
+отказе провайдера или невалидном выборе сохраняется deterministic_fallback.
 Настройки и граница интеграции описаны в
 [README backend](../../project/backend/README.md#подключение-gigachat-18537).
 

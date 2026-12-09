@@ -11,12 +11,16 @@ import (
 type workflowSession struct {
 	controlSession
 	workflow        string
+	blobs           map[string]string
 	externalStarted *bool
 }
 
 func (s workflowSession) ReadBlob(_ context.Context, object string) ([]byte, error) {
 	if *s.externalStarted {
 		return nil, domain.ErrInvalidData
+	}
+	if body, ok := s.blobs[object]; ok {
+		return []byte(body), nil
 	}
 	if object == "workflow" && s.workflow != "" {
 		return []byte(s.workflow), nil
@@ -33,9 +37,12 @@ func TestRuntimeSASTReport(t *testing.T) {
 	const workflowPath = ".github/workflows/ci.yml"
 	const workflow = "jobs:\n  verify:\n    steps:\n      - "
 	for _, tc := range []struct {
-		name, path, body, raw, status string
-		score                         float64
-		extra                         domain.GitFile
+		name, path, body, raw, status, reasonCode string
+		score                                     float64
+		extra                                     domain.GitFile
+		extraFiles                                []domain.GitFile
+		blobs                                     map[string]string
+		evidencePath                              string
 	}{
 		{name: "CodeQL", path: workflowPath, body: workflow + "uses: github/codeql-action/analyze@v3", raw: "true", status: "complete", score: 100},
 		{name: "Semgrep", path: workflowPath, body: workflow + "run: semgrep ci", raw: "true", status: "complete", score: 100},
@@ -43,7 +50,23 @@ func TestRuntimeSASTReport(t *testing.T) {
 		{name: "invalid YAML", path: workflowPath, body: "jobs: [", raw: "null", status: "partial"},
 		{name: "unreadable", path: workflowPath, raw: "null", status: "partial"},
 		{name: "unsupported CI", path: ".gitlab-ci.yml", raw: "null", status: "not_applicable"},
-		{name: "reusable workflow", path: workflowPath, body: "jobs:\n  verify:\n    uses: org/repo/.github/workflows/other.yml@main", raw: "null", status: "not_applicable"},
+		{name: "reusable workflow", path: workflowPath, body: "jobs:\n  verify:\n    uses: org/repo/.github/workflows/other.yml@main", raw: "null", status: "partial", reasonCode: "SAST_EXTERNAL_WORKFLOW_UNSUPPORTED"},
+		{name: "CodeQL with reusable workflow", path: workflowPath,
+			body: workflow + "uses: github/codeql-action/analyze@v3\n  shared:\n    uses: org/repo/.github/workflows/security.yml@main",
+			raw:  "null", status: "partial", reasonCode: "SAST_EXTERNAL_WORKFLOW_UNSUPPORTED"},
+
+		{name: "local workflow and composite action", path: workflowPath,
+			body: "jobs:\n  verify:\n    uses: ./.github/workflows/reusable.yml\n", raw: "true", status: "complete", score: 100,
+			extraFiles: []domain.GitFile{
+				{Path: ".github/workflows/reusable.yml", ObjectSHA: "reusable", Mode: "100644"},
+				{Path: "tools/security/action.yaml", ObjectSHA: "action", Mode: "100644"},
+			},
+			blobs: map[string]string{
+				"reusable": "jobs:\n  security:\n    steps:\n      - uses: ./tools/security\n",
+				"action":   "runs:\n  using: composite\n  steps:\n    - run: semgrep scan\n",
+			},
+			evidencePath: "tools/security/action.yaml",
+		},
 		{name: "incomplete with evidence", path: workflowPath, body: workflow + "run: semgrep scan", raw: "null", status: "partial",
 			extra: domain.GitFile{Path: ".github/workflows/missing.yml", Mode: "100644"}},
 	} {
@@ -55,12 +78,13 @@ func TestRuntimeSASTReport(t *testing.T) {
 			if tc.extra.Path != "" {
 				git.Files = append(git.Files, tc.extra)
 			}
+			git.Files = append(git.Files, tc.extraFiles...)
 			externalStarted := false
 			osv := fixedOSV(func(_ context.Context, _ []domain.OSVQuery) []domain.OSVResult {
 				t.Fatal("workflow-only fixture should not query OSV")
 				return nil
 			})
-			session := workflowSession{controlSession{git}, tc.body, &externalStarted}
+			session := workflowSession{controlSession: controlSession{git}, workflow: tc.body, blobs: tc.blobs, externalStarted: &externalStarted}
 			out, err := NewProcessorWithSources(engine, nil, osv).Process(t.Context(), a, session, func(stage string) error {
 				if stage == "collecting_external" {
 					externalStarted = true
@@ -86,8 +110,18 @@ func TestRuntimeSASTReport(t *testing.T) {
 			} else if metric.Input.Reason == nil || metric.NormalizedScore != nil {
 				t.Fatal("N/A must have a reason and no score")
 			}
-			if tc.raw == "true" || tc.extra.Path != "" {
-				if len(metric.Input.Evidence) != 1 || *metric.Input.Evidence[0].Path != workflowPath ||
+			if tc.reasonCode != "" && (metric.Input.Reason == nil || metric.Input.Reason.Code != tc.reasonCode) {
+				t.Fatalf("unexpected SAST reason: %+v", metric.Input.Reason)
+			}
+			if tc.status != "complete" && metric.Input.EvidenceTotal != nil {
+				t.Fatal("incomplete SAST scan claims a complete evidence total")
+			}
+			if tc.raw == "true" || tc.extra.Path != "" || tc.name == "CodeQL with reusable workflow" {
+				expectedPath := tc.evidencePath
+				if expectedPath == "" {
+					expectedPath = workflowPath
+				}
+				if len(metric.Input.Evidence) != 1 || *metric.Input.Evidence[0].Path != expectedPath ||
 					*metric.Input.Evidence[0].Revision != *a.Repository.CommitSHA {
 					t.Fatalf("missing pinned workflow evidence: %+v", metric.Input.Evidence)
 				}

@@ -77,7 +77,7 @@ func OpenStorage(ctx context.Context, cfg Config) (*storage.Service, func(), err
 }
 
 func OpenWorker(ctx context.Context, cfg Config, processor worker.Processor) (*worker.Service, func(), error) {
-	return openWorkerWithCatalog(ctx, cfg, processor, nil)
+	return openWorkerWithCatalog(ctx, cfg, processor, explanation.RecommendationCatalog{})
 }
 
 func openWorkerWithCatalog(ctx context.Context, cfg Config, processor worker.Processor, catalog explanation.Catalog) (*worker.Service, func(), error) {
