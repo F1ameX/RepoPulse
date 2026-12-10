@@ -19,6 +19,6 @@ it.each([14, 15, 128, 129])('checks password length %s in code points', (length)
 
 it('rejects tabs and line breaks in both credentials', () => {
   const { errors } = validateCredentials('alice\n', 'a'.repeat(15) + '\t');
-  expect(errors.login).toContain('Начните логин с английской буквы');
-  expect(errors.password).toContain('Уберите табуляцию');
+  expect(errors.login).toContain('Логин: первая латинская буква');
+  expect(errors.password).toContain('Пароль содержит недопустимые символы');
 });

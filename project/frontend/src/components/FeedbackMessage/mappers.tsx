@@ -1,7 +1,7 @@
 import { formatUtc } from '@/lib/analysisView';
 import { Button } from '@/components/Button/Button';
 import type { FeedbackView } from './FeedbackMessage';
-import type { SubmissionState } from '@/hooks/useAnalysisSubmission';
+import { isRepositoryCheckError, type SubmissionState } from '@/hooks/useAnalysisSubmission';
 import type { AnalysisStatusState } from '@/hooks/useAnalysisStatus';
 import type { ReportState } from '@/hooks/useReport';
 import { safeMessageByCode } from '@/lib/apiErrors';
@@ -57,7 +57,7 @@ export function submissionFeedback(
         actions: (
           <>
             <Button variant="secondary" size="sm" onClick={actions.retryNew}>
-              Повторить анализ
+              {isRepositoryCheckError(state.code) ? 'Повторить' : 'Повторить анализ'}
             </Button>
             <Button variant="ghost" size="sm" onClick={actions.onChangeUrl}>
               Изменить URL
@@ -69,7 +69,10 @@ export function submissionFeedback(
     case 'accepted':
       return {
         variant: 'success',
-        message: 'Анализ запущен.',
+        message:
+          state.outcome === 'reused'
+            ? 'Показан ранее сформированный актуальный отчет'
+            : 'Анализ запущен.',
         actions: (
           <Button variant="secondary" size="sm" onClick={() => actions.onOpen(state.analysisId)}>
             Открыть анализ
@@ -154,7 +157,7 @@ export function statusFeedback(
     case 'offline':
       return {
         variant: 'warning',
-        message: 'Нет соединения с сервером. Чтение приостановлено.',
+        message: 'Не удалось обновить статус',
         hint: state.lastConfirmed
           ? lastConfirmedLine(state.lastConfirmed.status, state.lastConfirmed.updatedAt)
           : undefined,
@@ -202,7 +205,7 @@ export function reportFeedback(state: ReportState, actions: ReportActions): Feed
     case 'offline':
       return {
         variant: 'warning',
-        message: 'Нет соединения с сервером. Загрузка приостановлена.',
+        message: 'Не удалось загрузить отчёт',
         hint: lastLoadedHint,
         actions: (
           <Button variant="secondary" size="sm" onClick={actions.onReload}>

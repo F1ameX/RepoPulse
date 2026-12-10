@@ -10,9 +10,20 @@ export interface ConfirmedStatus extends AnalysisStatus {
 }
 export type AnalysisStatusState =
   | { kind: 'idle' }
-  | { kind: 'loading' | 'offline'; analysisId: string; lastConfirmed: ConfirmedStatus | null }
+  | {
+      kind: 'loading' | 'offline';
+      analysisId: string;
+      lastConfirmed: ConfirmedStatus | null;
+      retrying?: boolean;
+    }
   | { kind: 'confirmed'; analysisId: string; lastConfirmed: ConfirmedStatus }
-  | { kind: 'error'; analysisId: string; message: string; lastConfirmed: ConfirmedStatus | null }
+  | {
+      kind: 'error';
+      analysisId: string;
+      message: string;
+      lastConfirmed: ConfirmedStatus | null;
+      retrying?: boolean;
+    }
   | { kind: 'hidden'; analysisId: string; code: string };
 
 export function useAnalysisStatus(analysisId: string | null | undefined) {
@@ -37,7 +48,12 @@ export function useAnalysisStatus(analysisId: string | null | undefined) {
       pending = true;
       controller = new AbortController();
 
-      setState({ kind: 'loading', analysisId, lastConfirmed: last });
+      setState((previous) =>
+        (previous.kind === 'error' || previous.kind === 'offline') &&
+        previous.analysisId === analysisId
+          ? { ...previous, retrying: true }
+          : { kind: 'loading', analysisId, lastConfirmed: last },
+      );
 
       try {
         const data = await repositoryService.getAnalysis(analysisId, controller.signal);
@@ -125,6 +141,8 @@ export function useAnalysisStatus(analysisId: string | null | undefined) {
     state,
     refresh,
     isOffline: state.kind === 'offline',
-    isPending: state.kind === 'loading',
+    isPending:
+      state.kind === 'loading' ||
+      ((state.kind === 'error' || state.kind === 'offline') && state.retrying === true),
   };
 }

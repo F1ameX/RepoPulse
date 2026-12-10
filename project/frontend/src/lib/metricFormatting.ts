@@ -1,10 +1,10 @@
 import type { Coverage, DataStatus, MetricId, MetricInput, Sample } from '@/types';
 
 export const STATUS_LABELS: Record<DataStatus, string> = {
-  complete: 'Полные данные',
-  partial: 'Частичные данные',
-  unavailable: 'Недоступно',
-  not_applicable: 'Не применимо',
+  complete: 'Данные получены',
+  partial: 'Данные получены частично',
+  unavailable: 'Данные недоступны',
+  not_applicable: 'Неприменимо',
 };
 
 export const METRIC_LABELS: Record<MetricId, string> = {
@@ -74,7 +74,7 @@ export function formatRawValue(id: MetricId, raw: unknown): string {
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     if (PERCENTAGE_IDS.has(id)) return formatPercentHalfUp(raw, 1).replace('.', ',');
     if (id === 'ACT_COMMIT_FREQ') {
-      return raw > 0 && raw < 1 ? 'Менее 1' : roundHalfUp(raw, 0);
+      return roundHalfUp(raw, 2).replace('.', ',');
     }
     if (id === 'ACT_DAYS_SINCE_LAST') return Math.round(raw).toString();
     if (id === 'ACT_TREND') return roundHalfUp(raw, 4).replace('.', ',');
@@ -89,8 +89,7 @@ export function formatActivityObservation(input: MetricInput, formatted: string)
   switch (input.id) {
     case 'ACT_COMMIT_FREQ':
       if (typeof input.raw_value === 'number' && Number.isFinite(input.raw_value)) {
-        const lowerBound = Math.floor(input.raw_value);
-        return lowerBound > 0 ? `Не менее ${lowerBound}` : 'Есть коммиты в выборке';
+        return `Не менее ${formatted}`;
       }
       return input.sample.collected === 0 ? 'Коммиты за окно в выборке не найдены' : formatted;
     case 'ACT_DAYS_SINCE_LAST':
@@ -161,7 +160,7 @@ export function formatCoverage(coverage: Coverage): string {
 }
 
 export function isSafeUrl(url: string | null | undefined): url is string {
-  if (!url || !/^https:\/\/[^/\\]/i.test(url)) return false;
+  if (!url || !/^https:\/\/[^/\\?#@]+(?=[/?#]|$)/i.test(url) || /[\s\\]/u.test(url)) return false;
   try {
     const parsed = new URL(url);
     return (

@@ -82,10 +82,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('invalid UUID → «Отчёт недоступен»', () => {
+it('asks for login before disclosing the result of an invalid report ID', async () => {
+  vi.mocked(authService.getSessionContext).mockResolvedValue({ account: null, guest: null });
+  const get = vi.spyOn(repositoryService, 'getReport');
   renderAt('/report/not-a-uuid');
-  expect(screen.getByRole('alert').textContent).toContain('Отчёт недоступен');
-  expect(screen.getByRole('link', { name: 'Новый анализ' }).getAttribute('href')).toBe('/');
+  await screen.findByText('Войдите, чтобы открыть отчёт');
+  expect(screen.getByRole('link', { name: 'Войти' }).getAttribute('href')).toBe('/login');
+  expect(get).not.toHaveBeenCalled();
 });
 
 it('renders the fetched report', async () => {
@@ -109,6 +112,13 @@ it('returns from a recommendation link and a section jump in reverse order', asy
     });
   renderAt(`/report/${R1}`);
 
+  const security = within(await screen.findByRole('region', { name: 'Категория: Безопасность' }));
+  expect(security.queryByText('Версия правил поиска секретов:')).toBeNull();
+  expect(security.queryByText(fixture.versions.secret_rules)).toBeNull();
+  const header = within(screen.getByRole('region', { name: 'Шапка отчёта' }));
+  expect(header.getByText('Правила поиска секретов:').nextElementSibling?.textContent).toBe(
+    fixture.versions.secret_rules,
+  );
   const nav = await screen.findByRole('navigation', { name: 'Разделы отчёта' });
   const sectionLink = within(nav).getByRole('link', { name: 'Рекомендации' });
   vi.spyOn(sectionLink, 'getBoundingClientRect').mockImplementation(
@@ -197,12 +207,14 @@ it('renders saved activity on a direct report visit and reload without starting 
   const activity = within(
     await screen.findByRole('region', { name: 'Категория: Активность и регулярность' }),
   );
-  expect(activity.getByText('0')).toBeTruthy();
+  expect(activity.getByText('0,00')).toBeTruthy();
   expect(activity.getAllByText('37,5')).toHaveLength(2);
   expect(activity.getByText(/коммитов: 0, недель: 20/)).toBeTruthy();
   expect(activity.queryByText('Порог:')).toBeNull();
-  expect(activity.getAllByText('Версия методики:')[0]?.parentElement?.textContent).toContain('v1');
-  expect(activity.queryByText('Сохранённое правило')).toBeNull();
+  expect(activity.queryByText('Версия методики:')).toBeNull();
+  expect(activity.queryByText(/Сохранённое правило/)).toBeNull();
+  const header = within(screen.getByRole('region', { name: 'Шапка отчёта' }));
+  expect(header.getByText('Методика:').nextElementSibling?.textContent).toBe('v1');
   expect(getReport).toHaveBeenCalledTimes(2);
   expect(createAnalysis).not.toHaveBeenCalled();
 });
@@ -257,7 +269,7 @@ it('FR-03: restores an uncertain submission after F5 without sending it automati
   const create = vi.spyOn(repositoryService, 'createAnalysis');
   const requestId = '00000000-0000-4000-8000-000000000123';
   sessionStorage.setItem(
-    'repopulse.pending-submission',
+    `repopulse.pending-submission:/report/${R1}`,
     JSON.stringify({
       requestId,
       url: report.repository.canonical_url,
@@ -300,7 +312,7 @@ it('offers a guest login with the denied report as the return target without sho
       </Routes>
     </MemoryRouter>,
   );
-  await screen.findByText('Отчёт недоступен');
+  await screen.findByText('Войдите, чтобы открыть отчёт');
   expect(screen.getByRole('link', { name: 'Войти' }).getAttribute('href')).toBe('/login');
   expect(screen.queryByText(A1)).toBeNull();
   expect(screen.queryByRole('region', { name: 'Шапка отчёта' })).toBeNull();

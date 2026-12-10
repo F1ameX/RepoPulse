@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { Category, CategoryId, Dependency, SourceState } from '@/types';
+import type { Category, CategoryId, Dependency, SourceState, Vulnerability } from '@/types';
 import { formatCoverage, isKnownStatus, roundHalfUp, STATUS_LABELS } from '@/lib/metricFormatting';
 import { formatReportReason } from '@/lib/reportPresentation';
 import { MetricDetails } from './MetricDetails';
@@ -21,7 +21,7 @@ function emptyScoreLabel(category: Category): string {
   ) {
     return 'Неприменимо';
   }
-  return category.status === 'partial' ? 'Не рассчитан' : 'Нет данных';
+  return 'Нет данных';
 }
 
 export function CategoryCard({
@@ -32,6 +32,7 @@ export function CategoryCard({
   reportDetails = false,
   sources,
   dependencies,
+  vulnerabilities,
 }: {
   category: Category;
   sha?: string | null;
@@ -40,6 +41,7 @@ export function CategoryCard({
   reportDetails?: boolean;
   sources?: SourceState[];
   dependencies?: Dependency[];
+  vulnerabilities?: Vulnerability[];
 }) {
   const label = title ?? CATEGORY_LABELS[category.id] ?? category.id;
   const explanationId = useId();
@@ -87,7 +89,7 @@ export function CategoryCard({
           <strong>Состояние:</strong>{' '}
           <span>
             {hasScore && category.coverage.calculated < category.coverage.total
-              ? STATUS_LABELS.partial
+              ? 'Частичные данные'
               : STATUS_LABELS[category.status]}
           </span>
         </div>
@@ -105,6 +107,13 @@ export function CategoryCard({
       {category.reason && (
         <p className={styles.naReason} role="status">
           {formatReportReason(category.reason)}
+        </p>
+      )}
+
+      {reportDetails && category.id === 'testing' && (
+        <p className={styles.hint}>
+          Проверяются признаки наличия тестов. Тесты не запускаются. Покрытие и успешность тестов не
+          измеряются.
         </p>
       )}
 
@@ -134,6 +143,7 @@ export function CategoryCard({
                 dependencies={
                   reportDetails && category.id === 'security' ? (dependencies ?? []) : undefined
                 }
+                vulnerabilities={metric.input.id === 'SEC_VULN_RISK' ? vulnerabilities : undefined}
                 sha={sha}
                 anchor={reportDetails ? `metric-${metric.input.id}` : undefined}
                 sharedExplanationId={

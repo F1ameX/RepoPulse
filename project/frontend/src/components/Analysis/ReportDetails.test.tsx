@@ -4,6 +4,7 @@ import type { Category, Dependency, Evidence, Metric, Report, SourceState } from
 import { MetricDetails } from './MetricDetails';
 import { CategoryCard } from './CategoryCard';
 import { CategoryList } from './CategoryList';
+import { ReportLimitations } from './ReportLimitations';
 
 afterEach(cleanup);
 
@@ -89,7 +90,7 @@ it('shows the backend description of what the metric measures', () => {
 
 it('FR-13: 0 — валидное значение, не N/A', () => {
   render(<MetricDetails metric={makeMetric({ raw_value: 0 })} />);
-  expect(screen.getByText('0')).toBeTruthy();
+  expect(screen.getByText('0,00')).toBeTruthy();
   expect(screen.queryByText('N/A')).toBeNull();
 });
 
@@ -129,13 +130,13 @@ it('shows activity from an incomplete sample without displaying a score', () => 
     makePartial({ id: 'ACT_TREND', raw_value: 1.25, unit: 'ratio', series: [8, 10] }),
   ];
   render(<CategoryCard category={makeCategory({ status: 'partial', metrics })} defaultOpen />);
-  expect(screen.getByText('Не менее 39')).toBeTruthy();
+  expect(screen.getByText('Не менее 39,83')).toBeTruthy();
   expect(screen.getByText('Не более 0')).toBeTruthy();
   expect(screen.getByText('Самый свежий коммит в выборке:')).toBeTruthy();
   expect(screen.getByText('1,2500 по выборке')).toBeTruthy();
   expect(screen.getByText('Число коммитов по неделям:')).toBeTruthy();
   expect(screen.getByText(/дней: 90/)).toBeTruthy();
-  expect(screen.getAllByText('Не рассчитан')).toHaveLength(4);
+  expect(screen.getAllByText('Не рассчитан')).toHaveLength(3);
   expect(screen.queryByText('N/A')).toBeNull();
 });
 
@@ -328,7 +329,16 @@ it('показывает категории в порядке FR-09 и ведё�
       }),
     ],
     repository: { commit_sha: null },
-    sources: [],
+    sources: [
+      {
+        source: 'git',
+        scope: 'tree',
+        status: 'partial',
+        reason,
+        sample: test.input.sample,
+        metric_ids: ['TEST_PRESENCE'],
+      },
+    ],
   } as unknown as Report;
   render(<CategoryList report={report} onReload={reload} />);
   const categories = within(screen.getByRole('region', { name: 'Категории отчёта' }));
@@ -339,13 +349,71 @@ it('показывает категории в порядке FR-09 и ведё�
   fireEvent.click(missing.getByRole('button', { name: 'Повторить загрузку' }));
   expect(reload).toHaveBeenCalledOnce();
   const limitations = within(screen.getByRole('region', { name: 'Ограничения анализа' }));
-  expect(limitations.getByText('Получено 20; полный объём неизвестен')).toBeTruthy();
+  expect(limitations.getByText('Файлы основной ветки')).toBeTruthy();
+  expect(limitations.getByText('Источник').nextElementSibling?.textContent).toBe('Git');
+  expect(limitations.getByText('Получено 20. Полный объем неизвестен')).toBeTruthy();
   expect(limitations.queryByText(/20%/)).toBeNull();
   fireEvent.click(limitations.getByRole('link', { name: 'Тестирование Наличие тестов' }));
   const target = document.getElementById('metric-TEST_PRESENCE');
   expect(target?.closest('details')?.open).toBe(true);
   expect(document.activeElement).toBe(target);
   expect(document.getElementById('metric-DOC_README')?.closest('details')?.open).toBe(false);
+});
+
+it('FR-13: orders metric links when a source affects categories on both sides of another limitation', () => {
+  const reason = {
+    code: 'FILE_LIMIT',
+    message: 'Получена только часть списка файлов',
+    cannot_conclude: 'Полный список неизвестен',
+  };
+  const makeInput = (id: Metric['input']['id']) =>
+    makeMetric({ id, status: 'partial', reason }).input;
+  const targets = [
+    { category: 'Документация', label: 'README', input: makeInput('DOC_README') },
+    { category: 'Тестирование', label: 'Наличие тестов', input: makeInput('TEST_PRESENCE') },
+    {
+      category: 'Безопасность',
+      label: 'Статический анализ безопасности',
+      input: makeInput('SEC_SAST'),
+    },
+  ];
+  const source: SourceState = {
+    source: 'git',
+    scope: 'tree',
+    status: 'partial',
+    reason,
+    sample: targets[0].input.sample,
+    obtained_at: null,
+    fingerprint: null,
+    metric_ids: ['SEC_SAST', 'DOC_README'],
+  };
+
+  render(
+    <ReportLimitations
+      targets={targets}
+      sources={[source]}
+      coverage={{
+        calculated: 0,
+        total: 12,
+        percentage: 0,
+        partial: 3,
+        unavailable: 0,
+        not_applicable: 0,
+      }}
+      incomplete={false}
+    />,
+  );
+  const region = screen.getByRole('region', { name: 'Ограничения анализа' });
+  expect(
+    within(region)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href')),
+  ).toEqual(['#metric-DOC_README', '#metric-TEST_PRESENCE', '#metric-SEC_SAST']);
+  const securityRow = within(region)
+    .getByRole('link', { name: /Статический анализ безопасности/ })
+    .closest('li')!;
+  expect(within(securityRow).getByText('Файлы основной ветки')).toBeTruthy();
+  expect(within(securityRow).getByText(`${reason.message}.`)).toBeTruthy();
 });
 
 it('FR-13: partial с причиной → причина показана рядом с баллом', () => {
@@ -362,7 +430,7 @@ it('FR-13: partial с причиной → причина показана ря�
       })}
     />,
   );
-  expect(screen.getByText('Не менее 12')).toBeTruthy();
+  expect(screen.getByText('Не менее 12,00')).toBeTruthy();
   expect(screen.getAllByText(/Получена часть истории/).length).toBeGreaterThanOrEqual(1);
   expect(screen.getAllByText(/Полная оценка недоступна/).length).toBeGreaterThanOrEqual(1);
 });
@@ -387,7 +455,7 @@ it('FR-13: collected известен, total — нет → явно сказа�
   expect(sampleLine.textContent).toContain('полный объём неизвестен');
 });
 
-it('shows the methodology version and omits the threshold from metric details', () => {
+it('shows the saved explanation without exposing scoring rules in metric details', () => {
   render(
     <MetricDetails
       metric={makeMetric(undefined, {
@@ -399,12 +467,10 @@ it('shows the methodology version and omits the threshold from metric details', 
       })}
     />,
   );
-  expect(screen.queryByText(/порог/i)).toBeNull();
   expect(screen.getByText('Собранных коммитов достаточно для 100 баллов по частоте.')).toBeTruthy();
-  expect(screen.getByText(/Версия методики:/).parentElement?.textContent).toContain(
-    'rhs-mvp-1.1.0',
-  );
-  expect(screen.queryByText(/Правило:/)).toBeNull();
+  expect(screen.queryByText('Порог:')).toBeNull();
+  expect(screen.queryByText('Версия методики:')).toBeNull();
+  expect(screen.queryByText('Правило расчёта:')).toBeNull();
 });
 
 it('показывает долю и балл CI по выборке с понятными счётчиками', () => {
@@ -458,7 +524,7 @@ it('FR-09: score null и все метрики not_applicable → «Неприм
       })}
     />,
   );
-  expect(screen.getByText('Неприменимо')).toBeTruthy();
+  expect(screen.getByText('Неприменимо', { selector: 'header span' })).toBeTruthy();
   expect(screen.queryByText('Нет данных')).toBeNull();
 });
 
@@ -676,7 +742,9 @@ it('FR-10: sources collapse independently and TEST_PRESENCE keeps its 10-path li
   expect(sourceTerms.map((term) => term.nextElementSibling?.textContent)).toEqual(
     Array(10).fill('git'),
   );
-  expect(screen.getByText(/Показано 10 из 15/)).toBeTruthy();
+  expect(
+    screen.getByText(/Показано 10 оснований. Список ограничен профилем. Всего: 15/),
+  ).toBeTruthy();
   fireEvent.click(summary);
   expect(sources?.open).toBe(false);
 });
@@ -740,7 +808,7 @@ it('показывает балл за защиту ветки, когда пр�
   expect(screen.getByText('Основная ветка защищена')).toBeTruthy();
   expect(screen.getByText('Балл за защиту ветки')).toBeTruthy();
   expect(screen.getByText('100,0')).toBeTruthy();
-  expect(screen.getByText('Частичные данные')).toBeTruthy();
+  expect(screen.getByText('Данные получены частично')).toBeTruthy();
   expect(screen.queryByText(/У RepoPulse нет прав на чтение настроек защиты ветки/)).toBeNull();
   expect(
     screen.getByText('Нужно ли пройти проверки CI перед слиянием в основную ветку.'),
@@ -901,12 +969,13 @@ it('FR-13/FR-22: security keeps coverage and dependencies inside the relevant me
   const risk = document.getElementById('metric-SEC_VULN_RISK')!;
   expect(categoryDetails?.contains(risk)).toBe(true);
   expect(within(risk).getByText('Запросы OSV')).toBeTruthy();
-  expect(within(risk).getByText(/dependencies_maven/)).toBeTruthy();
+  expect(within(risk).getByText('Зависимости Maven')).toBeTruthy();
+  expect(within(risk).getAllByText('OSV')).toHaveLength(2);
   expect(within(risk).getByText(/org.example:sample@1.2.3/)).toBeTruthy();
   expect(document.getElementById('metric-SEC_SAST')?.contains(risk)).toBe(false);
   fireEvent.click(screen.getByText('Показать основания'));
   expect(categoryDetails?.open).toBe(true);
-  const sourceToggle = within(risk).getByText('Источники', { exact: true });
+  const sourceToggle = within(risk).getByText('Источники (0)', { selector: 'summary' });
   const sourceDetails = sourceToggle.closest('details');
   expect(sourceDetails?.open).toBe(false);
   fireEvent.click(sourceToggle);
@@ -926,10 +995,11 @@ it('FR-13/FR-22: security keeps coverage and dependencies inside the relevant me
     'Манифест',
   );
   expect(mavenToggle.closest('details')?.open).toBe(false);
-  const secretSource = screen.getByText('secret_history').closest('dl')!;
-  expect(within(secretSource).getByText('Частичные данные')).toBeTruthy();
+  const secretSource = screen.getByText('Поиск секретов в истории').closest('dl')!;
+  expect(within(secretSource).getByText('Источник').nextElementSibling?.textContent).toBe('Git');
+  expect(within(secretSource).getByText('Данные получены частично')).toBeTruthy();
   expect(screen.getByText(/Запросы OSV/)).toBeTruthy();
-  expect(screen.getByText(/dependencies_maven/)).toBeTruthy();
+  expect(screen.getByText('Зависимости Maven')).toBeTruthy();
   expect(screen.getByText(/org.example:sample@1.2.3/)).toBeTruthy();
   expect(screen.getByText('package-lock.json')).toBeTruthy();
   expect(screen.getByText('packages/web/package.json')).toBeTruthy();

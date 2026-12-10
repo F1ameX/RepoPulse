@@ -81,10 +81,11 @@ it('uses saved coverage and links an incomplete Score to this report limitations
   expect(screen.getByText(/Оценка основана на неполных данных/)).toBeTruthy();
   const limitations = within(screen.getByRole('region', { name: 'Ограничения анализа' }));
   expect(
-    limitations.getByText('Частичные данные', { selector: 'dt' }).nextElementSibling?.textContent,
+    limitations.getByText('Данные получены частично', { selector: 'dt' }).nextElementSibling
+      ?.textContent,
   ).toBe('0');
   expect(
-    limitations.getByText('Недоступно', { selector: 'dt' }).nextElementSibling?.textContent,
+    limitations.getByText('Данные недоступны', { selector: 'dt' }).nextElementSibling?.textContent,
   ).toBe('11');
   expect(
     limitations.getByText('Неприменимо', { selector: 'dt' }).nextElementSibling?.textContent,
@@ -146,7 +147,7 @@ it('keeps all five categories available when all metrics are not applicable', ()
   expect(score.queryByText(/\/ 100/)).toBeNull();
   expect(score.queryByText(/Оценка основана на неполных данных/)).toBeNull();
   const categories = within(screen.getByRole('region', { name: 'Категории отчёта' }));
-  expect(categories.getAllByText('Неприменимо')).toHaveLength(5);
+  expect(categories.getAllByText('Неприменимо', { selector: 'header span' })).toHaveLength(5);
   expect(screen.getAllByText('Показать основания')).toHaveLength(5);
 });
 

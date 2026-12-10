@@ -1,6 +1,6 @@
 import type { Dependency, MetricId, SourceState } from '@/types';
 import { STATUS_LABELS } from '@/lib/metricFormatting';
-import { formatReportReason } from '@/lib/reportPresentation';
+import { formatReportReason, formatSourceName, formatSourceScope } from '@/lib/reportPresentation';
 import { MetadataList } from './MetadataList';
 import styles from './Analysis.module.css';
 
@@ -14,8 +14,8 @@ function sourceSampleText(source: SourceState): string {
 
 function sourceFields(source: SourceState): [string, string][] {
   return [
-    ['Источник', source.source],
-    ['Область', source.scope],
+    ['Источник', formatSourceName(source.source)],
+    ['Область', formatSourceScope(source.scope)],
     ['Состояние', STATUS_LABELS[source.status]],
   ];
 }

@@ -25,6 +25,7 @@ export function AuthNavigation() {
   if (auth.account) {
     return (
       <>
+        <span>{auth.account.login}</span>
         <ButtonLink to="/history" variant="secondary" size="sm">
           История отчётов
         </ButtonLink>
@@ -45,6 +46,9 @@ export function AuthNavigation() {
   const returnTo = reportReturnTo(location.pathname) ?? reportReturnTo(location.state?.returnTo);
   return (
     <>
+      <ButtonLink to="/" variant="secondary" size="sm" state={{ newAnalysis: true }}>
+        Новый анализ
+      </ButtonLink>
       <ButtonLink to="/login" variant="secondary" size="sm" state={{ returnTo }}>
         Войти
       </ButtonLink>

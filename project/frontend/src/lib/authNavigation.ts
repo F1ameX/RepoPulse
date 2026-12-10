@@ -9,6 +9,7 @@ export function reportReturnTo(value: unknown): string | undefined {
 export const SESSION_CHANGED = 'repopulse:session-changed';
 export const SESSION_REVISION = 'repopulse.session-revision';
 export const LOGOUT_PENDING = 'repopulse.logout-pending';
+export const ACCOUNT_CONTEXT = 'repopulse.account-context';
 export const COOKIE_REQUIRED = 'Для работы RepoPulse разрешите cookie для этого сайта';
 
 export function notifySessionChanged() {

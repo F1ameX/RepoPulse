@@ -89,7 +89,7 @@ export function ReportScore({ report, onReload }: { report: Report; onReload?: (
         </>
       )}
       <p className={styles.hint}>
-        Score — первичная техническая оценка, не гарантия качества или безопасности
+        Оценка отражает техническое состояние репозитория и не гарантирует качество или безопасность
       </p>
     </section>
   );

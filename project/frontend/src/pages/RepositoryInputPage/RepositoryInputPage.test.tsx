@@ -99,8 +99,9 @@ describe('repository input and analysis launch', () => {
     enter(raw);
     submit();
     await screen.findByText(success);
+    expect(screen.getByLabelText('Текущий адрес').textContent).toBe('/');
     expect(authService.createGuestSession).toHaveBeenCalledTimes(1);
-    expect(authService.getSessionContext).toHaveBeenCalledTimes(3);
+    expect(authService.getSessionContext).toHaveBeenCalledTimes(2);
     expect(repositoryService.validateRepository).toHaveBeenCalledWith(raw, expect.any(AbortSignal));
     await waitFor(() => expect(repositoryService.createAnalysis).toHaveBeenCalledTimes(1));
     expect(repositoryService.createAnalysis).toHaveBeenCalledWith(
@@ -112,7 +113,7 @@ describe('repository input and analysis launch', () => {
         '/analysis/6f4a2b18-7c93-4e51-9d20-83a6c0b145ef',
       ),
     );
-    expect(input().value).toBe(raw);
+    expect(input().value).toBe(valid.repository.canonical_url);
   });
 
   it('reuses a verified guest and does not treat letter case as a repository move', async () => {
@@ -121,7 +122,7 @@ describe('repository input and analysis launch', () => {
     submit();
     await screen.findByText(success);
     expect(authService.createGuestSession).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Репозиторий перемещён/)).toBeNull();
+    expect(screen.queryByText(/Репозиторий перемещен/)).toBeNull();
   });
 
   it('announces a server-confirmed move', async () => {
@@ -132,7 +133,7 @@ describe('repository input and analysis launch', () => {
     renderForm();
     enter('https://github.com/old/repo');
     submit();
-    await screen.findByText('Репозиторий перемещён: owner/repo');
+    await screen.findByText('Репозиторий перемещен: owner/repo');
   });
 
   it('blocks simultaneous submissions and disables controls while pending', async () => {
@@ -147,7 +148,7 @@ describe('repository input and analysis launch', () => {
     submit();
     submit();
     await waitFor(() => expect(repositoryService.validateRepository).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText('Проверяем доступность репозитория')).toBeNull();
+    expect(screen.getByText('Проверяем доступность репозитория')).toBeTruthy();
     expect(input().disabled).toBe(true);
     expect(
       (screen.getByRole('button', { name: 'Анализировать' }) as HTMLButtonElement).disabled,
@@ -304,11 +305,35 @@ describe('repository input and analysis launch', () => {
     enter();
     submit();
     await screen.findByText(success);
+    await waitFor(() => expect(input().disabled).toBe(false));
     enter('https://github.com/owner/repo\u00a0');
     expect(screen.queryByText(success)).toBeNull();
     submit();
     expect(screen.getByText(URL_MESSAGES.INVALID_REPOSITORY_URL)).toBeTruthy();
-    expect(authService.getSessionContext).toHaveBeenCalledTimes(2);
+    expect(authService.getSessionContext).toHaveBeenCalledTimes(1);
     expect(repositoryService.validateRepository).toHaveBeenCalledTimes(1);
   });
+});
+
+it('replays a restored submission on Enter without checking GitHub again', async () => {
+  const url = valid.repository.canonical_url;
+  sessionStorage.setItem(
+    'repopulse.pending-submission',
+    JSON.stringify({
+      requestId: 'original-submission',
+      url,
+      context: JSON.stringify({ account: null, guest }),
+    }),
+  );
+  renderForm();
+  await screen.findByText('Не удалось подтвердить запуск анализа. Запрос мог быть принят.');
+  expect(input().value).toBe(url);
+  submit();
+  await waitFor(() =>
+    expect(repositoryService.createAnalysis).toHaveBeenCalledWith(
+      { request_id: 'original-submission', repository_url: url },
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(repositoryService.validateRepository).not.toHaveBeenCalled();
 });

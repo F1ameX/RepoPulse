@@ -121,8 +121,7 @@ it.each(['complete', 'partial', 'unavailable', 'not_applicable'] as const)(
     render(<ReportFindings report={data} />);
     const messages = {
       complete: 'По выполненным проверкам проблемы не обнаружены',
-      partial:
-        'По доступным результатам проблемы не обнаружены, но часть проверок неполная или недоступна; отсутствие проблем не подтверждено.',
+      partial: 'Недостаточно данных для выявления проблем',
       unavailable: 'Недостаточно данных для выявления проблем',
       not_applicable: 'Применимые проверки отсутствуют',
     };
@@ -231,7 +230,7 @@ it('renders markup as text and only opens HTTPS evidence without credentials', (
   metric.input.evidence = [evidence];
   data.findings[0].evidence_ids = [evidence.id];
   const view = render(<ReportFindings report={data} />);
-  const summary = screen.getByText('Источники', { selector: 'summary' });
+  const summary = screen.getByText('Источники (1)', { selector: 'summary' });
   const details = summary.closest('details');
   expect(details?.open).toBe(false);
   fireEvent.click(summary);
@@ -295,7 +294,7 @@ it('restricts secret findings to safe evidence and does not expose extra secret 
   metric.input.evidence.push({ ...metric.input.evidence[0], id: 'secret-2', path: '.env.local' });
   render(<ReportFindings report={data} />);
   expect(screen.getByText('Потенциальный секрет')).toBeTruthy();
-  expect(screen.getByText('Действительность реквизитов не проверялась')).toBeTruthy();
+  expect(screen.getByText('Действительность найденных данных не проверялась')).toBeTruthy();
   expect(screen.getByText(finding.description)).toBeTruthy();
   expect(screen.getByText(finding.possible_consequence, { exact: false })).toBeTruthy();
   expect(document.body.textContent).not.toContain(secret);

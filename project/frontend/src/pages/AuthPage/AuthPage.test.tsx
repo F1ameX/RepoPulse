@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { authService, type SessionInfo } from '@/services/authService';
 import { repositoryService } from '@/services/repositoryService';
-import type { Report } from '@/types';
+import { AuthProvider } from '@/components/Auth/AuthProvider';
+import ReportPage from '@/pages/ReportPage/ReportPage';
 import AuthPage from './AuthPage';
 
 const password = 'A long password 1';
@@ -22,14 +23,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function openForm(path: '/register' | '/login', returnTo?: string) {
+function openForm(
+  path: '/register' | '/login',
+  returnTo?: string,
+  reportElement = <h1>Целевой отчёт</h1>,
+) {
   render(
     <MemoryRouter initialEntries={[{ pathname: path, state: { returnTo } }]}>
       <Routes>
         <Route path="/register" element={<AuthPage key="register" mode="register" />} />
         <Route path="/login" element={<AuthPage key="login" mode="login" />} />
         <Route path="/history" element={<h1>История</h1>} />
-        <Route path="/report/:id" element={<h1>Целевой отчёт</h1>} />
+        <Route path="/report/:id" element={reportElement} />
       </Routes>
     </MemoryRouter>,
   );
@@ -50,7 +55,7 @@ it('keeps both fields after local validation and never sends invalid credentials
   expect(screen.queryByRole('alert')).toBeNull();
   fill('1x_', password);
   submit();
-  expect(screen.getByRole('alert').textContent).toContain('Начните логин с английской буквы');
+  expect(screen.getByRole('alert').textContent).toContain('Логин: первая латинская буква');
   expect(screen.getByLabelText<HTMLInputElement>(/Логин/).value).toBe('1x_');
   expect(screen.getByLabelText<HTMLInputElement>(/Пароль/).value).toBe(password);
   expect(register).not.toHaveBeenCalled();
@@ -98,9 +103,9 @@ it('keeps the registration action after a lost response without retrying the pas
   fill('FlameX', password);
   submit();
   await screen.findByText(/Не удалось подтвердить регистрацию/);
-  expect(screen.getByRole('button', { name: 'Зарегистрироваться' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Повторить' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Продолжить как гость' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: 'Войти' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Войти' })).toBeTruthy();
   expect(screen.getByLabelText<HTMLInputElement>(/Пароль/).value).toBe('');
   expect(register).toHaveBeenCalledTimes(1);
 });
@@ -144,23 +149,28 @@ it.each([
   const check = vi
     .spyOn(authService, 'getSessionContext')
     .mockResolvedValue({ account: session, guest: null });
-  const getReport = vi
-    .spyOn(repositoryService, 'getReport')
-    .mockResolvedValue({ report_id: report.slice('/report/'.length) } as Report);
+  const getReport = vi.spyOn(repositoryService, 'getReport');
   openForm('/login', target);
   fill('FlameX', password);
   submit();
   await screen.findByRole('heading', { name: heading });
   await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
-  expect(getReport).toHaveBeenCalledTimes(target === report ? 1 : 0);
+  expect(getReport).not.toHaveBeenCalled();
 });
 
-it('opens history when the server denies access to the requested report', async () => {
+it('keeps the original report target after login when access is denied', async () => {
   vi.spyOn(authService, 'login').mockResolvedValue(session);
   vi.spyOn(authService, 'getSessionContext').mockResolvedValue({ account: session, guest: null });
   vi.spyOn(repositoryService, 'getReport').mockRejectedValue(new ApiError('REPORT_NOT_FOUND', ''));
-  openForm('/login', report);
+  openForm(
+    '/login',
+    report,
+    <AuthProvider>
+      <ReportPage />
+    </AuthProvider>,
+  );
   fill('FlameX', password);
   submit();
-  await screen.findByRole('heading', { name: 'История' });
+  await screen.findByText('Отчёт недоступен');
+  expect(screen.getByRole('link', { name: 'В историю' }).getAttribute('href')).toBe('/history');
 });

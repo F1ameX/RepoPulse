@@ -23,16 +23,18 @@ function HistoryList({
   context,
   restore,
   onExpired,
+  hidden,
 }: {
   context: string;
   restore: boolean;
   onExpired: () => void;
+  hidden: boolean;
 }) {
   const [view, setView] = useState<HistoryView | null>(() =>
     restore ? readHistoryView(context) : null,
   );
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'refresh' | 'page' | null>(null);
   const current = useRef(view);
   const request = useRef<AbortController | null>(null);
   const active = useRef(false);
@@ -51,25 +53,20 @@ function HistoryList({
       const controller = new AbortController();
       request.current = controller;
       const cursor = refresh ? undefined : (current.current?.nextCursor ?? undefined);
-      if (refresh) {
-        clearHistoryView();
-        cursors.current.clear();
-        current.current = null;
-        setView(null);
-      }
       setPending(true);
-      setError(false);
+      setError(null);
       try {
         const page = await repositoryService.listReports(cursor, controller.signal);
         if (!active.current || controller.signal.aborted) return;
         if (
           page.next_cursor &&
-          (page.next_cursor === cursor || cursors.current.has(page.next_cursor))
+          (page.next_cursor === cursor || (!refresh && cursors.current.has(page.next_cursor)))
         ) {
           throw new Error('Invalid history cursor');
         }
+        if (refresh) cursors.current.clear();
         if (cursor) cursors.current.add(cursor);
-        const previous = current.current?.items ?? [];
+        const previous = refresh ? [] : (current.current?.items ?? []);
         const ids = new Set(previous.map((item) => item.report_id));
         const next = {
           items: [...previous, ...page.items.filter((item) => !ids.has(item.report_id))],
@@ -79,6 +76,7 @@ function HistoryList({
         current.current = next;
         saveHistoryView(context, next);
         setView(next);
+        if (refresh) window.scrollTo(0, 0);
       } catch (failure) {
         if (!active.current || controller.signal.aborted) return;
         if (
@@ -88,7 +86,7 @@ function HistoryList({
           clearHistoryView();
           current.current = null;
           onExpired();
-        } else setError(true);
+        } else setError(refresh ? 'refresh' : 'page');
       } finally {
         if (request.current === controller) {
           request.current = null;
@@ -117,12 +115,14 @@ function HistoryList({
   }, []);
 
   return (
-    <>
+    <div hidden={hidden} className={styles.list}>
       <div className={styles.actions}>
         <Button variant="secondary" disabled={pending} onClick={() => void load(true)}>
           Обновить историю
         </Button>
-        <ButtonLink to="/">Новый анализ</ButtonLink>
+        <ButtonLink to="/" state={{ newAnalysis: true }}>
+          Новый анализ
+        </ButtonLink>
       </div>
       {view && view.items.length > 0 && (
         <table className={`${styles.table} stateEnter`} aria-label="Сохранённые отчёты">
@@ -138,15 +138,21 @@ function HistoryList({
             {view.items.map((report) => (
               <tr key={report.report_id}>
                 <th scope="row">
-                  <Link to={`/report/${report.report_id}`} onClick={rememberPosition}>
-                    {report.repository.owner}/{report.repository.name}
+                  {report.repository.owner}/{report.repository.name}
+                  <Link
+                    className={styles.reportLink}
+                    to={`/report/${report.report_id}`}
+                    onClick={rememberPosition}
+                    aria-label={`Открыть отчёт: ${report.repository.owner}/${report.repository.name}`}
+                  >
+                    Открыть отчёт
                   </Link>
                 </th>
                 <td>{formatUtc(report.completed_at)}</td>
                 <td className={styles.score}>
                   {report.overall_score === null
-                    ? 'Не рассчитан'
-                    : roundHalfUp(report.overall_score, 1).replace('.', ',')}
+                    ? 'Оценка не рассчитана'
+                    : roundHalfUp(report.overall_score, 1).replace('.', ',') + ' / 100'}
                 </td>
                 <td>{report.partial ? 'Частичные данные' : 'Без ограничений по данным'}</td>
               </tr>
@@ -154,10 +160,10 @@ function HistoryList({
           </tbody>
         </table>
       )}
-      {view && !view.items.length && <p className="stateEnter">Сохранённых отчётов пока нет</p>}
+      {view && !view.items.length && <p className="stateEnter">У вас пока нет отчётов</p>}
       {pending && (
         <>
-          <Message variant="info">{view ? 'Загружаем ещё отчёты' : 'Загружаем историю'}</Message>
+          <Message variant="info">Загружаем историю отчётов</Message>
           <SkeletonRows compact={!!view} />
         </>
       )}
@@ -165,12 +171,12 @@ function HistoryList({
         <Message
           variant="warning"
           actions={
-            <Button variant="secondary" onClick={() => void load()}>
-              Повторить загрузку
+            <Button variant="secondary" onClick={() => void load(error === 'refresh')}>
+              Повторить
             </Button>
           }
         >
-          {view ? 'Не удалось загрузить следующую порцию отчётов' : 'Не удалось загрузить историю'}
+          Не удалось загрузить историю
         </Message>
       )}
       {view?.nextCursor && !error && (
@@ -178,7 +184,7 @@ function HistoryList({
           Показать ещё
         </Button>
       )}
-    </>
+    </div>
   );
 }
 
@@ -194,7 +200,13 @@ function HistorySignIn({ expired }: { expired?: boolean }) {
           <ButtonLink to="/register" variant="secondary">
             Зарегистрироваться
           </ButtonLink>
-          <GuestAction />
+          {expired ? (
+            <GuestAction />
+          ) : (
+            <ButtonLink to="/" state={{ newAnalysis: true }}>
+              Новый анализ
+            </ButtonLink>
+          )}
         </>
       }
     >
@@ -217,17 +229,29 @@ export default function HistoryPage() {
       <h1 className={pageStyles.title}>{login || 'История отчётов'}</h1>
       {login && <h2 className={styles.subtitle}>История отчётов</h2>}
       <div className={styles.content}>
-        {auth?.checking ? (
-          <Message variant="info">Проверяем сессию</Message>
-        ) : auth?.account && !expired ? (
+        {auth?.checking && <Message variant="info">Проверяем сессию</Message>}
+        {auth?.unavailable && !auth.checking && (
+          <Message
+            variant="warning"
+            actions={
+              <Button variant="secondary" onClick={auth.recheck}>
+                Повторить
+              </Button>
+            }
+          >
+            Не удалось загрузить историю
+          </Message>
+        )}
+        {auth?.account && !expired ? (
           <HistoryList
             key={`${context}/${location.key}`}
             context={context}
             restore={navigationType === 'POP' || location.state?.restoreHistory === true}
             onExpired={onExpired}
+            hidden={auth.checking || !!auth.unavailable}
           />
         ) : (
-          <HistorySignIn expired={expired} />
+          !auth?.checking && !auth?.unavailable && <HistorySignIn expired={expired} />
         )}
       </div>
     </PageLayout>

@@ -10,9 +10,12 @@ import { isSessionError } from '@/lib/analysisView';
 
 export function AnalysisAccess({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const reportRoute = pathname.startsWith('/report');
   const [access, setAccess] = useState<{
     kind: 'checking' | 'ready' | 'error' | 'denied';
     context: string | null;
+    expired?: boolean;
+    conceal?: boolean;
   }>({ kind: 'checking', context: null });
   const retryRef = useRef<() => void>(() => {});
   useEffect(() => {
@@ -20,11 +23,16 @@ export function AnalysisAccess({ children }: { children: ReactNode }) {
     let controller: AbortController | null = null;
     let expiryTimer: ReturnType<typeof setTimeout> | undefined;
     let sequence = 0;
-    const check = async () => {
+    let confirmedExpiry: number | null = null;
+    let checkedSession = false;
+    const check = async (conceal = false) => {
+      if (controller) {
+        if (conceal) setAccess((old) => ({ ...old, conceal: true }));
+        return;
+      }
       const current = ++sequence;
-      controller?.abort();
       controller = new AbortController();
-      setAccess((old) => ({ ...old, kind: 'checking' }));
+      setAccess((old) => ({ ...old, kind: 'checking', conceal: old.conceal || conceal }));
       try {
         const session: SessionContext = await authService.getSessionContext(
           AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
@@ -32,9 +40,11 @@ export function AnalysisAccess({ children }: { children: ReactNode }) {
         if (!active || sequence !== current) return;
         clearTimeout(expiryTimer);
         if (!session.account && !session.guest) {
-          setAccess({ kind: 'denied', context: null });
+          confirmedExpiry = null;
+          setAccess({ kind: 'denied', context: null, expired: checkedSession });
           return;
         }
+        checkedSession = true;
         const expiry = Math.min(
           ...[session.account, session.guest]
             .filter((x) => x !== null)
@@ -42,24 +52,52 @@ export function AnalysisAccess({ children }: { children: ReactNode }) {
         );
         const remaining = expiry - Date.now();
         if (!Number.isFinite(remaining) || remaining <= 0) {
-          setAccess({ kind: 'denied', context: null });
+          confirmedExpiry = null;
+          setAccess({ kind: 'denied', context: null, expired: true });
           return;
         }
+        confirmedExpiry = expiry;
         setAccess({ kind: 'ready', context: JSON.stringify(session) });
         expiryTimer = setTimeout(() => changed(), Math.min(remaining, 2_147_483_647));
       } catch (error) {
         if (!active || sequence !== current) return;
-        if (error instanceof ApiError && isSessionError(error.code)) {
+        const expired = confirmedExpiry !== null && Date.now() >= confirmedExpiry;
+        const denied =
+          error instanceof ApiError &&
+          (isSessionError(error.code) ||
+            error.code === 'FORBIDDEN' ||
+            error.status === 401 ||
+            error.status === 403);
+        if (expired || denied) {
           clearTimeout(expiryTimer);
-          setAccess({ kind: 'denied', context: null });
-        } else setAccess((old) => ({ ...old, kind: 'error' }));
+          confirmedExpiry = null;
+          setAccess({
+            kind: 'denied',
+            context: null,
+            expired:
+              expired ||
+              checkedSession ||
+              (error instanceof ApiError && error.code === 'SESSION_EXPIRED'),
+          });
+        } else {
+          setAccess((old) => ({ ...old, kind: 'error', conceal: false }));
+        }
+      } finally {
+        if (sequence === current) controller = null;
       }
     };
     const resume = () => {
       if (document.visibilityState !== 'hidden') void check();
     };
+    const visibility = () => {
+      if (document.visibilityState !== 'hidden') void check(true);
+    };
     const changed = () => {
       clearTimeout(expiryTimer);
+      confirmedExpiry = null;
+      sequence += 1;
+      controller?.abort();
+      controller = null;
       setAccess({ kind: 'checking', context: null });
       void check();
     };
@@ -71,7 +109,7 @@ export function AnalysisAccess({ children }: { children: ReactNode }) {
     window.addEventListener('online', resume);
     window.addEventListener('storage', storage);
     window.addEventListener(SESSION_CHANGED, changed);
-    document.addEventListener('visibilitychange', resume);
+    document.addEventListener('visibilitychange', visibility);
     queueMicrotask(() => {
       if (active) void check();
     });
@@ -83,13 +121,13 @@ export function AnalysisAccess({ children }: { children: ReactNode }) {
       window.removeEventListener('online', resume);
       window.removeEventListener('storage', storage);
       window.removeEventListener(SESSION_CHANGED, changed);
-      document.removeEventListener('visibilitychange', resume);
+      document.removeEventListener('visibilitychange', visibility);
     };
   }, []);
   return (
     <>
       {access.context && (
-        <div inert={access.kind !== 'ready'} aria-busy={access.kind === 'checking'}>
+        <div hidden={access.conceal} aria-busy={access.kind === 'checking'}>
           <Fragment key={access.context}>{children}</Fragment>
         </div>
       )}
@@ -113,7 +151,7 @@ export function AnalysisAccess({ children }: { children: ReactNode }) {
               <ButtonLink
                 to="/login"
                 variant="secondary"
-                state={{ returnTo: reportReturnTo(pathname) }}
+                state={{ returnTo: reportReturnTo(pathname), expired: access.expired }}
               >
                 Войти
               </ButtonLink>
@@ -121,7 +159,9 @@ export function AnalysisAccess({ children }: { children: ReactNode }) {
             </>
           }
         >
-          Сессия истекла. Войдите снова
+          {reportRoute && !access.expired
+            ? 'Войдите, чтобы открыть отчёт'
+            : 'Сессия истекла. Войдите снова'}
         </Message>
       )}
     </>

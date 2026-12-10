@@ -25,12 +25,16 @@ export function useReport(reportId: string | null | undefined) {
       if (!active || !reportId || pending || denied) return;
       pending = true;
       controller = new AbortController();
-      setState({
-        kind: 'loading',
-        reportId,
-        data: last?.data ?? null,
-        loadedAt: last?.loadedAt ?? null,
-      });
+      setState((previous) =>
+        previous.kind === 'error' && previous.reportId === reportId
+          ? previous
+          : {
+              kind: 'loading',
+              reportId,
+              data: last?.data ?? null,
+              loadedAt: last?.loadedAt ?? null,
+            },
+      );
       try {
         const data = await repositoryService.getReport(reportId, controller.signal);
         if (!active) return;

@@ -111,7 +111,7 @@ function makeReport(metrics: Metric[]): Report {
 
 afterEach(cleanup);
 
-it('форматирует частоту и дни целыми числами, а тренд с четырьмя знаками', () => {
+it('форматирует частоту с двумя знаками, дни целым числом и тренд с четырьмя знаками', () => {
   render(
     <ActivityMetrics
       report={makeReport([
@@ -122,7 +122,7 @@ it('форматирует частоту и дни целыми числами,
     />,
   );
 
-  expect(screen.getByText('12')).toBeTruthy();
+  expect(screen.getByText('12,35')).toBeTruthy();
   expect(screen.getByText('43')).toBeTruthy();
   expect(screen.getByText('0,1235')).toBeTruthy();
 });
@@ -151,7 +151,8 @@ it('FR-17: 0 — валидное значение, а не N/A', () => {
     />,
   );
 
-  expect(screen.getAllByText('0')).toHaveLength(2);
+  expect(screen.getByText('0')).toBeTruthy();
+  expect(screen.getByText('0,00')).toBeTruthy();
   expect(screen.getByText('0,0000')).toBeTruthy();
   expect(screen.queryByText('N/A')).toBeNull();
 });
@@ -175,9 +176,9 @@ it('P1: unavailable + reason → N/A с предметной причиной и
   ).toBeGreaterThanOrEqual(1);
 });
 
-it('P1: выводит статус полноты (complete -> «Полные данные»)', () => {
+it('P1: выводит статус полноты (complete -> «Данные получены»)', () => {
   render(<ActivityMetrics report={makeReport([makeMetric('ACT_COMMIT_FREQ', 5, 'complete')])} />);
-  expect(screen.getByText('Полные данные')).toBeTruthy();
+  expect(screen.getByText('Данные получены')).toBeTruthy();
 });
 
 it('P1: evidence с небезопасным URL (userinfo bypass) не рендерится как ссылка', () => {

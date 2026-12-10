@@ -96,8 +96,8 @@ export function EvidenceList({
       {showHint && (
         <p className={styles.hint}>
           Показано {visible.length}
-          {truncated && ` из ${evidence.length}`} оснований
-          {limited && '; список ограничен профилем'}.{total !== null && ` Всего: ${total}.`}
+          {' оснований. Список ограничен профилем.'}
+          {total != null && ` Всего: ${total}.`}
         </p>
       )}
     </>

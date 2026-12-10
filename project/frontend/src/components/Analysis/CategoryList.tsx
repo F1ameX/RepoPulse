@@ -86,6 +86,12 @@ export function CategoryList({ report, onReload }: { report: Report; onReload?: 
               reportDetails
               sources={report.sources}
               dependencies={report.dependencies}
+              vulnerabilities={
+                Array.isArray(report.findings)
+                  ? report.findings.find((finding) => finding?.rule_id === 'SEC_VULN_RISK')
+                      ?.vulnerabilities
+                  : undefined
+              }
             />
           ) : (
             <section key={id} className={styles.categoryCard} aria-label={`Категория: ${title}`}>
@@ -113,6 +119,7 @@ export function CategoryList({ report, onReload }: { report: Report; onReload?: 
         sources={report.sources}
         coverage={report.coverage}
         incomplete={categories.some(({ category }) => !category)}
+        onReload={onReload}
       />
     </>
   );

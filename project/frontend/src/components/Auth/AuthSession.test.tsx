@@ -28,10 +28,10 @@ it('hides protected history after an unconfirmed logout and supports a safe retr
 
   render(<App />);
   fireEvent.click(await screen.findByRole('link', { name: 'История отчётов' }));
-  await screen.findByText('Сохранённых отчётов пока нет');
+  await screen.findByText('У вас пока нет отчётов');
   fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
   await screen.findByText('Не удалось подтвердить выход');
-  expect(screen.queryByText('Сохранённых отчётов пока нет')).toBeNull();
+  expect(screen.queryByText('У вас пока нет отчётов')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Анализировать' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Повторить выход' }));
   await screen.findByRole('button', { name: 'Анализировать' });
