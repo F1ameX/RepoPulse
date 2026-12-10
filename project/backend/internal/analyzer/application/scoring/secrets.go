@@ -8,7 +8,8 @@ import (
 // SecretsCategory uses the complete count of both rule kinds, including
 // findings omitted from the bounded evidence list.
 func (e *Engine) SecretsCategory(v domain.Versions, inputs []domain.MetricInput) (domain.Category, error) {
-	if err := e.checkVersions(v); err != nil {
+	e, err := e.ForVersions(v)
+	if err != nil {
 		return domain.Category{}, err
 	}
 	if v.SecretRules != "secrets-mvp-1.0.0" {

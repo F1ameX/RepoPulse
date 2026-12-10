@@ -82,7 +82,7 @@ HTTP публикует только модели, на которые ссыл�
 | `Snapshot.owner` | `Owner` | `repopulse.common.v1.Owner` #3 | да / нет | Неизменяемый владелец результата: account или исходный guest; структура Owner. | analyzer.snapshots.payload → owner |
 | `Snapshot.repository` | `Repository` | `repopulse.common.v1.Repository` #4 | да / нет | Идентичность GitHub-репозитория и зафиксированная ревизия; структура Repository. | analyzer.snapshots.payload → repository |
 | `Snapshot.assessment_at` | `string (date-time)` | `google.protobuf.Timestamp` #5 | да / нет | t фиксируется при первой пользовательской отправке. | analyzer.analyses.assessment_at |
-| `Snapshot.window` | `Window` | `repopulse.common.v1.Window` #6 | да / нет | Точные границы окна активности [t−140 дней, t). | analyzer.snapshots.payload → window |
+| `Snapshot.window` | `Window` | `repopulse.common.v1.Window` #6 | да / нет | Точные границы окна активности по версии методики. | analyzer.snapshots.payload → window |
 | `Snapshot.refs` | `array<GitRef>` | `repeated repopulse.common.v1.GitRef` #7 | да / нет | Зафиксированные объявленные ветки и теги Git с идентификаторами объектов. | analyzer.snapshots.payload → refs |
 | `Snapshot.versions` | `Versions` | `repopulse.common.v1.Versions` #8 | да / нет | Версии схемы, методики, профилей, правил и параметров объяснения для воспроизводимости. | analyzer.snapshots.payload → versions |
 | `Snapshot.sources` | `array<SourceState>` | `repeated repopulse.common.v1.SourceState` #9 | да / нет | Состояния источников, время получения, объём выборки, причины ограничений и отпечатки. | analyzer.snapshots.payload → sources |

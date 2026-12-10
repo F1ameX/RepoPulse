@@ -55,6 +55,10 @@ func toMetric(v models.Metric) *wire.Metric {
 	r := &wire.Metric{}
 	r.Input = toMetricInput(v.Input)
 	r.NormalizedScore = v.NormalizedScore
+	r.SampleScore = v.SampleScore
+	if v.Description != "" {
+		r.Description = &v.Description
+	}
 	r.RuleVersion = v.RuleVersion
 	r.Rule = v.Rule
 	r.Threshold = v.Threshold

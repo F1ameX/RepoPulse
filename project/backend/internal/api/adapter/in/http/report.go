@@ -102,6 +102,7 @@ func getReport(reports ReportService, resolver ContextResolver) http.HandlerFunc
 			for j := range category.Metrics {
 				metric := &category.Metrics[j]
 				metric.NormalizedScore = publicScore(metric.NormalizedScore)
+				metric.SampleScore = publicScore(metric.SampleScore)
 			}
 		}
 		writeJSON(w, http.StatusOK, report)

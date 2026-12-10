@@ -49,12 +49,12 @@ func parseGoMod(contents []byte) result {
 		r.deps = append(r.deps, dependency("Go", req.Mod.Path, req.Mod.Version, "go.mod", "go_require_declaration"))
 		for _, replace := range file.Replace {
 			if replace.Old.Path == req.Mod.Path && (replace.Old.Version == "" || replace.Old.Version == req.Mod.Version) {
-				r.issue("GO_REPLACE", "replace влияет на прямую зависимость; сохранена версия декларации, а не разрешённый состав сборки")
+				r.issue("GO_REPLACE", "В go.mod есть replace для прямой зависимости. Проверяется версия из require; версия или локальный код, подставленные через replace, не проверяются")
 			}
 		}
 		for _, exclude := range file.Exclude {
 			if exclude.Mod == req.Mod {
-				r.issue("GO_EXCLUDE", "exclude влияет на прямую зависимость; сохранена версия декларации, а не разрешённый состав сборки")
+				r.issue("GO_EXCLUDE", "В go.mod есть exclude для прямой зависимости. Сервис сохраняет версию из require, но не определяет версию, которую выберет сборка")
 			}
 		}
 	}

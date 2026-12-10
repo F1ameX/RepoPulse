@@ -73,7 +73,7 @@ HTTP публикует только модели, на которые ссыл�
 
 | Поле | JSON: тип и значения | protobuf: тип и номер | Обязательное в JSON / null | Описание | Хранение |
 |---|---|---|---|---|---|
-| `Window.from` | `string (date-time)` | `google.protobuf.Timestamp` #1 | да / нет | Включённая нижняя граница, t−140 дней. | analyzer.analyses.window_from/window_until / analyzer.snapshots.payload.window / report.reports.payload.window → from |
+| `Window.from` | `string (date-time)` | `google.protobuf.Timestamp` #1 | да / нет | Включённая нижняя граница расчётного окна. | analyzer.analyses.window_from/window_until / analyzer.snapshots.payload.window / report.reports.payload.window → from |
 | `Window.until` | `string (date-time)` | `google.protobuf.Timestamp` #2 | да / нет | Исключённая верхняя граница, t. UTC, from < until. | analyzer.analyses.window_from/window_until / analyzer.snapshots.payload.window / report.reports.payload.window → until |
 
 ## Versions
@@ -83,8 +83,8 @@ HTTP публикует только модели, на которые ссыл�
 | Поле | JSON: тип и значения | protobuf: тип и номер | Обязательное в JSON / null | Описание | Хранение |
 |---|---|---|---|---|---|
 | `Versions.schema` | `string` | `string` #1 | да / нет | mvp-contract-1.1.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → schema |
-| `Versions.methodology` | `string` | `string` #2 | да / нет | rhs-mvp-1.1.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → methodology |
-| `Versions.scoring_config` | `string` | `string` #3 | да / нет | rhs-mvp-1.1.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → scoring_config |
+| `Versions.methodology` | `string` | `string` #2 | да / нет | rhs-mvp-1.2.0 или rhs-mvp-1.1.0 для прежних анализов | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → methodology |
+| `Versions.scoring_config` | `string` | `string` #3 | да / нет | Версия конфигурации расчёта. Определяет, как рассчитываются баллы и какие источники учитываются. Например, rhs-mvp-1.2.4 учитывает подтверждённую защиту ветки при закрытых настройках проверок. | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → scoring_config |
 | `Versions.collector_profile` | `string` | `string` #4 | да / нет | github-mvp-1.1.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → collector_profile |
 | `Versions.secret_rules` | `string` | `string` #5 | да / нет | secrets-mvp-1.0.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → secret_rules |
 | `Versions.recommendation_catalog` | `string` | `string` #6 | да / нет | recommendations-mvp-1.0.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → recommendation_catalog |
@@ -96,7 +96,7 @@ HTTP публикует только модели, на которые ссыл�
 | Поле | JSON: тип и значения | protobuf: тип и номер | Обязательное в JSON / null | Описание | Хранение |
 |---|---|---|---|---|---|
 | `Reason.code` | `string` | `string` #1 | да / нет | rate_limited/timeout/insufficient_permissions/unsupported_format/volume_limit/incomplete_sample/empty_sample/not_applicable/unknown и конкретные budget codes. | analyzer.snapshots.payload / report.reports.payload (reason) → code |
-| `Reason.message` | `string` | `string` #2 | да / нет | Безопасное объяснение причины. | analyzer.snapshots.payload / report.reports.payload (reason) → message |
+| `Reason.message` | `string` | `string` #2 | да / нет | Причина ограничения с указанием источника и шага, если они известны. Для отказа в доступе словами указывается причина и, если известно, нужное право. Текст ответа внешнего сервиса и учётные данные не включаются. | analyzer.snapshots.payload / report.reports.payload (reason) → message |
 | `Reason.cannot_conclude` | `string` | `string` #3 | да / нет | Какой вывод нельзя сделать при этом ограничении. | analyzer.snapshots.payload / report.reports.payload (reason) → cannot_conclude |
 
 ## Sample
@@ -193,17 +193,17 @@ reason.code=INPUT_NOT_COLLECTED. Это причина полноты входа
 | Поле | JSON: тип и значения | protobuf: тип и номер | Обязательное в JSON / null | Описание | Хранение |
 |---|---|---|---|---|---|
 | `MetricInput.id` | `string; ACT_COMMIT_FREQ, ACT_DAYS_SINCE_LAST, ACT_TREND, DOC_README, DOC_SUPPORT_SHARE, TEST_PRESENCE, SEC_SECRETS, SEC_VULN_RISK, SEC_SAST, CI_PRESENT, CI_SUCCESS_RATE, CI_REQUIRED_CHECKS` | `string` #1 | да / нет | Один из 12 стабильных идентификаторов метрик методики. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → id |
-| `MetricInput.raw_value` | `null / boolean / number / string` | `google.protobuf.Value` #2 | да / да | Подтверждённый scalar: number/bool/string/null. 0/false не заменяют null. Секреты никогда не включаются. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → raw_value |
+| `MetricInput.raw_value` | `null / boolean / number / string` | `google.protobuf.Value` #2 | да / да | Скаляр number/bool/string/null. Для partial активности допускается значение по наблюдаемой выборке. 0/false не заменяют null. Секреты никогда не включаются. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → raw_value |
 | `MetricInput.unit` | `string` | `string` #3 | да / нет | commits_per_week/days/ratio/bool/secret_scan/risk | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → unit |
 | `MetricInput.status` | `string; complete, partial, unavailable, not_applicable` | `string` #4 | да / нет | Полнота входных данных данной метрики; не подменяется числом или булевым значением. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → status |
 | `MetricInput.reason` | `Reason / null` | `Reason` #5 | да / да | Причина partial/unavailable/not_applicable и границы допустимых выводов; null, если не требуется. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → reason |
-| `MetricInput.window` | `Window / null` | `Window` #6 | да / да | Точные границы окна активности [t−140 дней, t). | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → window |
+| `MetricInput.window` | `Window / null` | `Window` #6 | да / да | Границы окна анализа по принятой методике для метрик активности и CI_SUCCESS_RATE. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → window |
 | `MetricInput.sample` | `Sample` | `Sample` #7 | да / нет | Фактический объём и границы выборки, числитель, знаменатель и исключения. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → sample |
 | `MetricInput.series` | `array<integer>` | `repeated int32` #8 | да / нет | Недельные счётчики для ACT_TREND, иначе []. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → series |
 | `MetricInput.evidence` | `array<Evidence>` | `repeated Evidence` #9 | да / нет | Безопасные структурированные основания результата; значения секретов и исходные строки не включаются. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → evidence |
 | `MetricInput.evidence_limited` | `boolean` | `bool` #10 | да / нет | true, если в ответ включена только часть собранных доказательств. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → evidence_limited |
 | `MetricInput.evidence_total` | `integer / null` | `optional int32` #11 | да / да | Полное известное число доказательств; null, если полное число не установлено. | analyzer.snapshots.payload.inputs[] / report.reports.payload.categories[].metrics[].input → evidence_total |
-| `MetricInput.observed_at` | `string (date-time) / null` | `google.protobuf.Timestamp` #12 | да / да | Например фактическая дата последнего коммита; неизвестно/неприменимо=null. | analyzer.snapshots.payload.inputs[].observed_at / report.reports.payload.categories[].metrics[].input.observed_at |
+| `MetricInput.observed_at` | `string (date-time) / null` | `google.protobuf.Timestamp` #12 | да / да | Для давности — дата последнего подтверждённого коммита или самого свежего коммита в неполной выборке; неизвестно/неприменимо=null. | analyzer.snapshots.payload.inputs[].observed_at / report.reports.payload.categories[].metrics[].input.observed_at |
 | `MetricInput.exclusions` | `array<ExcludedCount>` | `repeated ExcludedCount` #13 | да / нет | Отдельные количества исключений, а не одна потерянная сумма. | analyzer.snapshots.payload.inputs[].exclusions / report.reports.payload.categories[].metrics[].input.exclusions |
 
 ## FreshnessKey
@@ -215,7 +215,7 @@ reason.code=INPUT_NOT_COLLECTED. Это причина полноты входа
 | `FreshnessKey.owner` | `Owner` | `Owner` #1 | да / нет | Неизменяемый владелец результата: account или исходный guest; структура Owner. | — |
 | `FreshnessKey.repository` | `Repository` | `Repository` #2 | да / нет | Идентичность GitHub-репозитория и зафиксированная ревизия; структура Repository. | — |
 | `FreshnessKey.assessment_at` | `string (date-time)` | `google.protobuf.Timestamp` #3 | да / нет | Зафиксированный момент оценки t в UTC; не обновляется при чтении результата. | — |
-| `FreshnessKey.window` | `Window` | `Window` #4 | да / нет | Точные границы окна активности [t−140 дней, t). | — |
+| `FreshnessKey.window` | `Window` | `Window` #4 | да / нет | Точные границы окна активности по версии методики. | — |
 | `FreshnessKey.refs` | `array<GitRef>` | `repeated GitRef` #5 | да / нет | Зафиксированные объявленные ветки и теги Git с идентификаторами объектов. | — |
 | `FreshnessKey.sources` | `array<SourceState>` | `repeated SourceState` #6 | да / нет | Состояния источников, время получения, объём выборки, причины ограничений и отпечатки. | — |
 | `FreshnessKey.versions` | `Versions` | `Versions` #7 | да / нет | Версии схемы, методики, профилей, правил и параметров объяснения для воспроизводимости. | — |
@@ -236,13 +236,21 @@ reason.code=INPUT_NOT_COLLECTED. Это причина полноты входа
 
 Для входов активности единицы `raw_value`: `ACT_COMMIT_FREQ` — `commits_per_week`,
 `ACT_DAYS_SINCE_LAST` — `days`, `ACT_TREND` — `ratio`. Нормализованный балл хранится
-отдельно в `Metric.normalized_score`, а не вместо сырого значения.
+отдельно в `Metric.normalized_score`. Число коммитов в `sample.numerator`, полные
+сутки в `raw_value` для `ACT_DAYS_SINCE_LAST` и недельные счётчики в `series`
+передаются в HTTP JSON целыми числами. Частота коммитов и коэффициент тренда
+могут быть дробными.
 
 | Метрика | sample.collected / total | sample.numerator / denominator | Дополнительные поля |
 | --- | --- | --- | --- |
-| ACT_COMMIT_FREQ | Коммиты окна; total=null при неполном охвате | Число коммитов полного окна / 20 недель | window — принятые 140 дней |
+| ACT_COMMIT_FREQ | Коммиты окна; total=null при неполном охвате | Число коммитов × 7 / 90 в rhs-mvp-1.2.0, число коммитов / 20 в rhs-mvp-1.1.0 | denominator — 90 дней или 20 недель соответственно |
 | ACT_DAYS_SINCE_LAST | 1 / 1 при подтверждённом последнем коммите | null / null | observed_at — committer UTC |
 | ACT_TREND | Число собранных полных недель / известное полное число недель | Взвешенные суммы соседних недель | series — от старого периода к новому; R=0 является числом |
+
+При `partial` в окне 90 дней частота — нижняя граница, давность —
+верхняя граница, коэффициент тренда — значение только по наблюдаемым коммитам.
+У частичных значений `sample.total=null` и заполнена `reason`. В отчёте
+`normalized_score` числовой, если сохранённая граница однозначно задаёт балл по конфигурации расчёта.
 
 Форма JSON/protobuf не меняется. Алгоритм, причины N/A, доказательство полноты
 и версии — [в описании расчёта](../architecture/activity-scoring.md).

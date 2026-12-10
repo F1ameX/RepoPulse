@@ -223,7 +223,9 @@ export interface AnalysisStatus {
 
 export interface Metric {
   input: MetricInput;
+  description?: string;
   normalized_score: number | null;
+  sample_score?: number;
   rule_version: string;
   rule: string;
   threshold: number | null;

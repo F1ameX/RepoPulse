@@ -267,3 +267,24 @@ func TestCollectorEmptyProfilesAndUnsupportedMode(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestCollectorExplainsUnsupportedManifestsWithoutReadingThem(t *testing.T) {
+	for _, manifest := range []string{"build.gradle", "build.gradle.kts", "requirements.txt", "Cargo.toml", "composer.json"} {
+		t.Run(manifest, func(t *testing.T) {
+			session := sessionWith(map[string]string{manifest: "not executed"}, true)
+			result := collect(t, session)
+			state := source(t, result, "dependencies")
+			if state.Status != "not_applicable" || state.Reason.Code != "DEPENDENCY_MANIFEST_ABSENT" || !strings.Contains(state.Reason.Message, "Другие системы зависимостей") || strings.Contains(state.Reason.Message, "Gradle") || !strings.Contains(state.Reason.Message, "package-lock.json v2/v3") || len(session.reads) != 0 {
+				t.Fatalf("unexpected unsupported manifest explanation: %+v, reads=%v", state, session.reads)
+			}
+		})
+	}
+}
+
+func TestCollectorAggregateExplainsMissingNPMLock(t *testing.T) {
+	result := collect(t, sessionWith(map[string]string{"package.json": `{"dependencies":{"example":"^1.0.0"}}`}, true))
+	state := source(t, result, "dependencies")
+	if state.Status != "partial" || state.Reason == nil || !strings.Contains(state.Reason.Message, "В корне нет package-lock.json") {
+		t.Fatalf("aggregate lost actionable reason: %+v", state)
+	}
+}

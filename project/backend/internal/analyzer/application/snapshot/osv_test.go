@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,5 +74,39 @@ func TestOSVUnresolvedVersionsKeepPartialStatus(t *testing.T) {
 	if len(result.Sources) != 1 || result.Sources[0].Status != "partial" ||
 		result.Sources[0].Reason == nil || result.Sources[0].Reason.Code != reason.Code {
 		t.Fatalf("expected partial OSV coverage with the dependency reason, got %+v", result.Sources)
+	}
+}
+
+func TestOSVAbsentDependenciesExplainWhyQueriesWereSkipped(t *testing.T) {
+	explanation := "Поддерживаемые файлы в корне репозитория не найдены. Другие системы зависимостей в этой версии не поддерживаются"
+	client := osvQueryFunc(func(context.Context, []domain.OSVQuery) []domain.OSVResult {
+		t.Fatal("no versions to query")
+		return nil
+	})
+	result, err := CollectOSV(t.Context(), client, []Collection{{Sources: []domain.SourceState{{Source: "git", Scope: "dependencies", Status: "not_applicable", Reason: &domain.Reason{Code: "DEPENDENCY_MANIFEST_ABSENT", Message: explanation}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := result.Sources[0]
+	if state.Status != "not_applicable" || state.Reason.Code != "OSV_NO_DEPENDENCIES" || !strings.Contains(state.Reason.Message, explanation) {
+		t.Fatalf("dependency explanation lost: %+v", state)
+	}
+}
+
+func TestOSVServiceFailureHasSpecificExplanation(t *testing.T) {
+	for _, code := range []string{"OSV_TIMEOUT", "OSV_RATE_LIMITED", "OSV_ATTEMPT_LIMIT", "OSV_INVALID_RESPONSE"} {
+		t.Run(code, func(t *testing.T) {
+			client := osvQueryFunc(func(_ context.Context, queries []domain.OSVQuery) []domain.OSVResult {
+				return []domain.OSVResult{{Query: queries[0], ReasonCode: code}}
+			})
+			result, err := CollectOSV(t.Context(), client, []Collection{{Dependencies: []domain.Dependency{{Ecosystem: "Go", Package: "example.org/module", Version: "v1.2.3", ManifestPath: "go.mod", VersionSource: "go_require_declaration", Origins: []domain.DependencyOrigin{{ManifestPath: "go.mod", VersionSource: "go_require_declaration"}}}}, Sources: []domain.SourceState{{Source: "git", Scope: "dependencies", Status: "complete"}}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := result.Sources[0]
+			if state.Status != "unavailable" || state.Reason.Code != code || state.Reason.Message == "Данные OSV не получены" {
+				t.Fatalf("missing specific service failure: %+v", state)
+			}
+		})
 	}
 }

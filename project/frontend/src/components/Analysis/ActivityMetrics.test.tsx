@@ -111,7 +111,7 @@ function makeReport(metrics: Metric[]): Report {
 
 afterEach(cleanup);
 
-it('FR-10: форматирует сырые значения как в ТЗ — частота 2 знака, дни целое, тренд 4 знака', () => {
+it('форматирует частоту и дни целыми числами, а тренд с четырьмя знаками', () => {
   render(
     <ActivityMetrics
       report={makeReport([
@@ -122,7 +122,7 @@ it('FR-10: форматирует сырые значения как в ТЗ —
     />,
   );
 
-  expect(screen.getByText('12,35')).toBeTruthy();
+  expect(screen.getByText('12')).toBeTruthy();
   expect(screen.getByText('43')).toBeTruthy();
   expect(screen.getByText('0,1235')).toBeTruthy();
 });
@@ -151,8 +151,7 @@ it('FR-17: 0 — валидное значение, а не N/A', () => {
     />,
   );
 
-  expect(screen.getByText('0,00')).toBeTruthy();
-  expect(screen.getByText('0')).toBeTruthy();
+  expect(screen.getAllByText('0')).toHaveLength(2);
   expect(screen.getByText('0,0000')).toBeTruthy();
   expect(screen.queryByText('N/A')).toBeNull();
 });
@@ -258,4 +257,16 @@ it('возвращает null, если в отчёте нет категори�
     />,
   );
   expect(container.firstChild).toBeNull();
+});
+
+it.each([
+  { version: 'rhs-mvp-1.1.0', duration: 20, label: 'недель: 20' },
+  { version: 'rhs-mvp-1.2.0', duration: 90, label: 'дней: 90' },
+])('показывает единицу окна частоты для $version', ({ version, duration, label }) => {
+  const metric = makeMetric('ACT_COMMIT_FREQ', 3);
+  metric.rule_version = version;
+  metric.input.sample.numerator = 39;
+  metric.input.sample.denominator = duration;
+  render(<ActivityMetrics report={makeReport([metric])} />);
+  expect(screen.getByText(new RegExp(label))).toBeTruthy();
 });

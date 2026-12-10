@@ -47,7 +47,10 @@ func CollectOSV(ctx context.Context, client OSVQuerier, collections []Collection
 			source.Reason = osvReason("OSV_DEPENDENCIES_UNAVAILABLE", "Список конкретных версий зависимостей недоступен")
 		} else {
 			source.Status = "not_applicable"
-			source.Reason = osvReason("OSV_NO_DEPENDENCIES", "Нет конкретных версий зависимостей для запроса OSV")
+			source.Reason = osvReason("OSV_NO_DEPENDENCIES", "Прямые зависимости с точными версиями не найдены, поэтому запросы в базу уязвимостей OSV не выполнялись")
+			if dependencyReason != nil {
+				source.Reason.Message += ". " + dependencyReason.Message
+			}
 			source.Fingerprint = domain.DatasetFingerprint([]domain.OSVQuery{})
 		}
 		return Collection{Sources: []domain.SourceState{source}}, nil
@@ -150,6 +153,24 @@ func CollectOSV(ctx context.Context, client OSVQuerier, collections []Collection
 }
 
 func osvReason(code, message string) *domain.Reason {
+	switch code {
+	case "OSV_TIMEOUT", "OSV_NETWORK_ERROR":
+		message = "Не удалось связаться с базой уязвимостей OSV: соединение прервано или истекло время ожидания. Попробуйте выполнить новый анализ позже"
+	case "OSV_RATE_LIMITED", "OSV_RETRY_DEFERRED":
+		message = "База уязвимостей OSV временно ограничила запросы. Проверены не все зависимости; попробуйте выполнить новый анализ позже"
+	case "OSV_UPSTREAM_FAILED", "OSV_HTTP_ERROR":
+		message = "База уязвимостей OSV вернула ошибку. Попробуйте выполнить новый анализ позже"
+	case "OSV_ATTEMPT_LIMIT":
+		message = "RepoPulse исчерпал лимит запросов к OSV до окончания проверки зависимостей"
+	case "OSV_PAGE_LIMIT":
+		message = "Ответ OSV по одной из зависимостей занял больше страниц, чем допускает анализ"
+	case "OSV_INPUT_LIMIT", "OSV_RESPONSE_LIMIT":
+		message = "Ответы OSV превысили допустимый объём данных для анализа"
+	case "OSV_INTERRUPTED":
+		message = "Проверка по базе уязвимостей OSV прервана до завершения. Проверены не все зависимости"
+	case "OSV_INVALID_RESPONSE", "OSV_PAGE_LOOP", "OSV_INVALID_RECORD", "OSV_CONFLICTING_RECORD", "OSV_INVALID_AND_CONFLICTING_RECORDS":
+		message = "База OSV вернула некорректные или противоречивые данные. Их нельзя использовать для полной оценки уязвимостей"
+	}
 	return &domain.Reason{Code: code, Message: message,
 		CannotConclude: "Нельзя подтвердить отсутствие уязвимостей по непроверенным зависимостям"}
 }

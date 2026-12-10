@@ -14,12 +14,14 @@ type ActivityCommit struct {
 // enclosing GitData supplies the pinned repository and refs. Window.Until is t.
 // A partial source may supply observations and an independently proven last commit.
 type ActivityInput struct {
-	Window      Window
-	Source      SourceState
-	Commits     []ActivityCommit
-	FirstCommit *ActivityCommit
-	LastCommit  *ActivityCommit
-	Periods     []int // Complete seven-day periods, oldest to newest, ending at t.
+	Window          Window
+	Source          SourceState
+	Commits         []ActivityCommit
+	FirstCommit     *ActivityCommit
+	LastCommit      *ActivityCommit
+	LatestObserved  *ActivityCommit
+	ObservedPeriods []int
+	Periods         []int // Complete seven-day periods, oldest to newest, ending at t.
 	// HistoryAgeDays is the number of full UTC days since FirstCommit at t.
 	// It is nil when the history is empty or incomplete.
 	HistoryAgeDays *int
@@ -84,28 +86,52 @@ func (d GitData) Activity(window Window) ActivityInput {
 				CannotConclude: "Полнота истории на момент оценки не подтверждена"}
 		}
 	}
+	if input.Source.Status != "complete" && !d.MainWalkComplete && d.PinnedCommit != nil {
+		pinned := *d.PinnedCommit
+		pinned.CommittedAt = pinned.CommittedAt.UTC()
+		at := pinned.CommittedAt
+		if _, present := seen[pinned.SHA]; !present && !at.IsZero() && !at.After(window.Until) {
+			if !at.Before(window.From) && at.Before(window.Until) {
+				input.Commits = append(input.Commits, pinned)
+			}
+			if earliest == nil || at.Before(earliest.CommittedAt) {
+				earliest = &pinned
+			}
+			if latest == nil || at.After(latest.CommittedAt) || at.Equal(latest.CommittedAt) && pinned.SHA < latest.SHA {
+				latest = &pinned
+			}
+		}
+	}
+	input.LatestObserved = latest
 	if invalid == 0 && (input.Source.Status == "complete" || d.MainWalkComplete) {
 		input.LastCommit = latest
 	}
 	if input.Source.Status == "complete" {
 		input.FirstCommit = earliest
 	}
-	if first := input.FirstCommit; first != nil {
-		seconds := window.Until.Unix() - first.CommittedAt.Unix()
-		if window.Until.Nanosecond() < first.CommittedAt.Nanosecond() {
+	if earliest != nil {
+		seconds := window.Until.Unix() - earliest.CommittedAt.Unix()
+		if window.Until.Nanosecond() < earliest.CommittedAt.Nanosecond() {
 			seconds--
 		}
 		age := int(seconds / (24 * 60 * 60))
-		input.HistoryAgeDays = &age
+		if input.FirstCommit != nil {
+			input.HistoryAgeDays = &age
+		}
 		const week = 7 * 24 * time.Hour
 		weeks := min(age/7, int(window.Until.Sub(window.From)/week))
-		if weeks > 0 {
-			input.Periods = make([]int, weeks)
+		if weeks > 0 && (input.FirstCommit != nil || len(input.Commits) > 0) {
+			series := make([]int, weeks)
 			start := window.Until.Add(-time.Duration(weeks) * week)
 			for _, commit := range input.Commits {
 				if !commit.CommittedAt.Before(start) {
-					input.Periods[int(commit.CommittedAt.Sub(start)/week)]++
+					series[int(commit.CommittedAt.Sub(start)/week)]++
 				}
+			}
+			if input.FirstCommit != nil {
+				input.Periods = series
+			} else {
+				input.ObservedPeriods = series
 			}
 		}
 	}

@@ -48,8 +48,7 @@ func (k FreshnessKey) LookupIdentity() ([]byte, string, bool) {
 func (k FreshnessKey) identity() ([]byte, string, bool) {
 	if k.Owner.Validate() != nil || k.Repository.Validate() != nil || k.Versions.Validate() != nil ||
 		k.Repository.CommitSHA == nil || k.Repository.DefaultBranch == nil ||
-		k.AssessmentAt.IsZero() || !k.Window.Until.Equal(k.AssessmentAt) ||
-		!k.Window.From.Equal(k.AssessmentAt.Add(-140*24*time.Hour)) || !validFingerprint(k.ExplanationParametersFingerprint) {
+		k.AssessmentAt.IsZero() || !k.Window.Equal(k.Versions.ActivityWindow(k.AssessmentAt)) || !validFingerprint(k.ExplanationParametersFingerprint) {
 		return nil, "", false
 	}
 	k.Owner.ID = strings.ToLower(k.Owner.ID)

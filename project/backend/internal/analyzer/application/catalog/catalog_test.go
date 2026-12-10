@@ -37,6 +37,11 @@ func TestTwelveRuleBoundaries(t *testing.T) {
 	}
 	for index, spec := range rules {
 		t.Run(spec.id, func(t *testing.T) {
+			description := report.Categories[index].Metrics[0].Description
+			findingDescription := report.Findings[index].Description
+			if description == "" || findingDescription == "" || strings.Contains(findingDescription, spec.id) {
+				t.Fatalf("missing user-facing text for %s", spec.id)
+			}
 			for _, tc := range []struct {
 				status string
 				score  *float64
@@ -67,12 +72,12 @@ func TestTwelveRuleBoundaries(t *testing.T) {
 }
 
 func selections(r domain.ReportData) string {
-	var items []selection
+	var items []Selection
 	for _, pair := range r.Recommendations {
-		items = append(items, selection{pair.FindingID, pair.ID, "expanded"})
+		items = append(items, Selection{pair.FindingID, pair.ID, "expanded"})
 	}
 	body, _ := json.Marshal(struct {
-		Items []selection `json:"explanation_selections"`
+		Items []Selection `json:"explanation_selections"`
 	}{items})
 	return string(body)
 }

@@ -2,9 +2,11 @@ package activity
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,6 +45,7 @@ func TestPartialHistoryPreservesIndependentLastCommitProof(t *testing.T) {
 	data := domain.GitData{Repository: a.Repository, MainCommits: []domain.ActivityCommit{{SHA: *a.Repository.CommitSHA, CommittedAt: a.AssessmentAt.Add(-9 * 24 * time.Hour)}},
 		Sources: []domain.SourceState{{Source: "git", Scope: domain.ActivityHistoryScope, Status: "partial", Reason: &domain.Reason{
 			Code: "GIT_FETCH_FAILED", Message: "Другие refs не получены", CannotConclude: "Полнота окна неизвестна"}}}}
+	data.PinnedCommit = &data.MainCommits[0]
 	for _, confirmed := range []bool{false, true} {
 		data.MainWalkComplete = confirmed
 		output, err := NewProcessor(engine).Process(t.Context(), a, controlSession{data}, func(string) error { return nil })
@@ -58,6 +61,11 @@ func TestPartialHistoryPreservesIndependentLastCommitProof(t *testing.T) {
 			raw, _ := last.Input.RawValue.MarshalJSON()
 			if string(raw) != "null" || last.NormalizedScore != nil || last.Input.ObservedAt != nil {
 				t.Fatal("one observed commit falsely proved the last date")
+			}
+			if len(last.Input.Evidence) != 1 || last.Input.Evidence[0].Revision == nil ||
+				*last.Input.Evidence[0].Revision != data.PinnedCommit.SHA ||
+				!strings.Contains(last.Input.Evidence[0].Description, data.PinnedCommit.CommittedAt.Format(time.RFC3339)) {
+				t.Fatalf("unconfirmed pinned date was lost: %+v", last.Input.Evidence)
 			}
 		}
 	}
@@ -355,5 +363,84 @@ func TestRuntimeProcessorIncludesSecretHistory(t *testing.T) {
 	}
 	if err := output.Snapshot.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestActivityReportRetainsPinnedObservationWithoutHistory(t *testing.T) {
+	a := runningAnalysis(t)
+	a.Versions.Methodology, a.Versions.ScoringConfig = domain.Activity90Methodology, domain.Activity90Methodology
+	a.Window = a.Versions.ActivityWindow(a.AssessmentAt)
+	engine, err := scoring.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := domain.GitData{
+		Repository: a.Repository,
+		PinnedCommit: &domain.ActivityCommit{
+			SHA: *a.Repository.CommitSHA, CommittedAt: a.AssessmentAt.Add(-time.Hour),
+		},
+	}
+	output, err := NewProcessor(engine).Process(t.Context(), a, controlSession{data}, func(string) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	freq, last, trend := output.Report.Categories[0].Metrics[0], output.Report.Categories[0].Metrics[1], output.Report.Categories[0].Metrics[2]
+	raw, _ := last.Input.RawValue.MarshalJSON()
+	freqRaw, _ := freq.Input.RawValue.MarshalJSON()
+	if last.Input.Status != "partial" || string(raw) != "0" || last.NormalizedScore != nil ||
+		last.Input.ObservedAt == nil || !last.Input.ObservedAt.Equal(data.PinnedCommit.CommittedAt) ||
+		len(last.Input.Evidence) != 1 || freq.Input.Status != "partial" || string(freqRaw) == "null" ||
+		trend.Input.Status != "unavailable" {
+		t.Fatalf("incorrect observations from the pinned revision: %+v", output.Report.Categories[0].Metrics)
+	}
+	if _, err := domain.NewResult(a, domain.NewID(), domain.NewID(), a.AssessmentAt, output.Snapshot, output.Report); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestActivityReportPublishesProvenPartialScores(t *testing.T) {
+	a := runningAnalysis(t)
+	a.Versions.Methodology = domain.Activity90Methodology
+	a.Versions.ScoringConfig = scoring.CertainActivityScoringVersion
+	a.Window = a.Versions.ActivityWindow(a.AssessmentAt)
+	engine, err := scoring.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := domain.GitData{
+		Repository: a.Repository,
+		Sources: []domain.SourceState{{Source: "git", Scope: domain.ActivityHistoryScope, Status: "partial",
+			Reason: &domain.Reason{Code: "GIT_TIME_LIMIT", Message: "Обход истории прерван", CannotConclude: "Полнота окна неизвестна"}}},
+	}
+	for i := 1; i <= 129; i++ {
+		data.MainCommits = append(data.MainCommits, domain.ActivityCommit{
+			SHA:         fmt.Sprintf("%040x", i),
+			CommittedAt: a.AssessmentAt.Add(-time.Duration(i) * 6 * time.Hour),
+		})
+	}
+	output, err := NewProcessor(engine).Process(t.Context(), a, controlSession{data}, func(string) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	category := output.Report.Categories[0]
+	if category.Coverage.Calculated != 2 || category.Coverage.Partial != 3 || category.Score == nil || *category.Score != 100 ||
+		category.EffectiveWeight == nil || output.Report.OverallScore == nil || category.Metrics[2].NormalizedScore != nil {
+		t.Fatalf("proven bounds did not contribute to the report: %+v", category)
+	}
+	for _, metric := range category.Metrics[:2] {
+		if metric.Input.Status != "partial" || metric.NormalizedScore == nil || *metric.NormalizedScore != 100 {
+			t.Fatalf("expected a proven score with partial data: %+v", metric)
+		}
+	}
+	snapshot, err := domain.NewResult(a, domain.NewID(), domain.NewID(), a.AssessmentAt, output.Snapshot, output.Report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := engine.ReplayActivity(snapshot.Snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayed.Score == nil || *replayed.Score != 100 || replayed.Coverage != category.Coverage {
+		t.Fatalf("replayed activity changed score or coverage: %+v", replayed)
 	}
 }

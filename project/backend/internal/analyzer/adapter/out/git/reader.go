@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -93,6 +92,7 @@ func (s *Session) Data() domain.GitData {
 	data.Refs = append([]domain.GitRef{}, data.Refs...)
 	data.Files = append([]domain.GitFile{}, data.Files...)
 	data.MainCommits = append([]domain.ActivityCommit{}, data.MainCommits...)
+	data.PinnedCommit = clonePointer(data.PinnedCommit)
 	data.Commits = append([]domain.GitCommit{}, data.Commits...)
 	for i := range data.Commits {
 		data.Commits[i].Main = clonePointer(data.Commits[i].Main)
@@ -189,6 +189,14 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func (r *Reader) Open(ctx context.Context, metadata domain.RepositoryMetadata) (worker.GitSession, error) {
+	return r.open(ctx, metadata, false)
+}
+
+func (r *Reader) OpenForAnalysis(ctx context.Context, analysis domain.Analysis) (worker.GitSession, error) {
+	return r.open(ctx, analysis.Repository, analysis.Versions.CollectorProfile == domain.ExtendedGitCollectorProfile)
+}
+
+func (r *Reader) open(ctx context.Context, metadata domain.RepositoryMetadata, extendedActivity bool) (worker.GitSession, error) {
 	if err := metadata.Validate(); err != nil {
 		return nil, err
 	}
@@ -206,16 +214,20 @@ func (r *Reader) Open(ctx context.Context, metadata domain.RepositoryMetadata) (
 	if err := os.Mkdir(filepath.Join(root, "hooks"), 0700); err != nil {
 		return nil, err
 	}
+	baseStarted := time.Now()
 	acquire, cancel := context.WithTimeout(ctx, r.limits.Timeout)
 	defer cancel()
 	if _, err = s.command(acquire, "", 1<<20, "init", "--bare", "--template="+filepath.Join(root, "hooks"), s.dir); err != nil {
 		return nil, err
 	}
 	transport := &transport{client: r.client, upstream: metadata.CanonicalURL + ".git", maximum: r.limits.Bytes}
+	attemptTimeout := domain.HTTPAttemptTime
 	if r.limits.MainHistoryOnly {
-		transport.attemptTimeout = 60 * time.Second
+		attemptTimeout = activityHTTPTime
 	}
-	local, closeProxy, err := transport.serve(acquire)
+	// Git closes its request when its phase is cancelled. Keep the listener for
+	// the base profile across the separate pinned-history transfer.
+	local, closeProxy, err := transport.serve(ctx, attemptTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -260,58 +272,26 @@ func (r *Reader) Open(ctx context.Context, metadata domain.RepositoryMetadata) (
 		refState = "partial"
 	}
 	s.data.Sources = append(s.data.Sources, source("refs", len(refs), refCode, refState))
-	var pinnedFiles []domain.GitFile
-	var pinnedTree domain.SourceState
-	if acquire.Err() == nil && s.data.Repository.CommitSHA != nil {
-		pinnedFiles, pinnedTree = s.collectPinnedTree(acquire, local)
-		_, reason := transport.state()
-		if pinnedTree.Status == "" && reason == "GIT_TIME_LIMIT" && acquire.Err() == nil {
-			transport.clearReason()
-			pinnedFiles, pinnedTree = s.collectPinnedTree(acquire, local)
-		}
-		transport.clearReason()
-	}
-	if len(pinnedFiles) > 0 && acquire.Err() == nil {
-		s.fetchWorkflowBlobs(acquire, local, pinnedFiles)
-		transport.clearReason()
-	}
-	fetchCode := refCode
-	if s.data.Repository.CommitSHA != nil || !s.reader.limits.MainHistoryOnly && len(refs) > 0 {
-		var input strings.Builder
-		args := []string{"fetch", "--stdin", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head"}
-		if s.reader.limits.MainHistoryOnly {
-			// Fetch the entire ancestry of the pinned commit, omitting trees and blobs.
-			args = append(args, "--filter=tree:0")
-		} else {
-			for _, ref := range refs {
-				fmt.Fprintf(&input, "+%s:%s\n", ref.ObjectSHA, ref.Name)
-			}
-		}
-		if sha := s.data.Repository.CommitSHA; sha != nil {
-			fmt.Fprintf(&input, "+%s:refs/repopulse/pinned\n", *sha)
-		}
-		_, fetchErr := s.command(acquire, input.String(), 1<<20, append(args, local)...)
-		if fetchErr != nil {
-			fetchCode = "GIT_FETCH_FAILED"
-		}
-	}
-	received, transportCode := transport.state()
-	s.data.ReceivedBytes = received
-	if transportCode != "" {
-		fetchCode = transportCode
-	}
-	if acquire.Err() != nil {
-		fetchCode = "GIT_TIME_LIMIT"
-	}
-	// The Git budget covers local object traversal as well as the fetch.
 	empty := refCode == "" && headSHA == "" && len(refs) == 0
-	s.readTree(acquire, fetchCode, empty, true)
-	tree := &s.data.Sources[len(s.data.Sources)-1]
-	if tree.Status != "complete" && (pinnedTree.Status == "complete" || len(pinnedFiles) > len(s.data.Files)) {
-		*tree = pinnedTree
-		s.data.Files = pinnedFiles
+	s.collectPinnedTree(acquire, local, transport, refCode, empty)
+	var main historyWalk
+	if extendedActivity && s.data.Repository.CommitSHA != nil {
+		remaining := r.limits.Timeout - time.Since(baseStarted)
+		cancel()
+		main = s.collectExtendedActivity(ctx, transport)
+		var cancelRemaining context.CancelFunc
+		acquire, cancelRemaining = context.WithTimeout(ctx, remaining)
+		defer cancelRemaining()
+	} else {
+		main = s.collectMainHistory(acquire, local, transport, empty, r.limits.Commits, false)
 	}
-	s.readHistory(acquire, fetchCode, empty)
+	s.recordMainHistory(main)
+	if acquire.Err() == nil {
+		s.fetchPinnedBlobs(acquire, local, s.data.Files)
+	}
+	all := s.collectAllHistory(acquire, local, transport, main, refCode, empty)
+	s.recordAllHistory(main, all)
+	s.data.ReceivedBytes, _ = transport.state()
 	fingerprint := sha256.New()
 	if s.data.Repository.CommitSHA != nil {
 		_, _ = io.WriteString(fingerprint, *s.data.Repository.CommitSHA)
@@ -418,7 +398,7 @@ func source(scope string, count int, code, failureState string) domain.SourceSta
 	if code != "" {
 		state.Status = failureState
 		state.Sample.Total = nil
-		state.Reason = &domain.Reason{Code: code, Message: "Сбор Git ограничен или прерван", CannotConclude: "Полнота зависимых показателей не подтверждена"}
+		state.Reason = domain.GitCollectionReason(code)
 	}
 	return state
 }

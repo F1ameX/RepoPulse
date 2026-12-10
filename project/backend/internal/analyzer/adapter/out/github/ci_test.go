@@ -89,7 +89,7 @@ func TestCollectCIPreservesPartialActionsAndUnknownProtection(t *testing.T) {
 		case ciRepoPath + "/branches/release%2Fmain":
 			return response(200, `{"name":"release/main","protected":true}`, nil), nil
 		case ciRepoPath + "/branches/release%2Fmain/protection/required_status_checks":
-			return response(404, `{"message":"Not Found"}`, nil), nil
+			return response(404, `{"message":"Not Found","request_id":"private-upstream-detail"}`, nil), nil
 		case ciRepoPath + "/rules/branches/release%2Fmain":
 			return response(200, `[{"ruleset_id":8,"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"build"}]}}]`, nil), nil
 		case runsPath:
@@ -113,13 +113,21 @@ func TestCollectCIPreservesPartialActionsAndUnknownProtection(t *testing.T) {
 		actions.Sample.Excluded == nil || *actions.Sample.Excluded != 2 || actions.ObtainedAt == nil {
 		t.Fatalf("actions=%+v attempts=%+v", actions, ci.Attempts)
 	}
-	if len(ci.Rules) != 1 || rules.Status != "partial" || rules.Reason.Code != "GITHUB_CI_ACCESS_UNAVAILABLE" || ci.RequiredChecks(rules) != nil {
+	if len(ci.Rules) != 1 || rules.Status != "partial" || rules.Reason.Code != "GITHUB_CI_ACCESS_UNAVAILABLE" ||
+		ci.RequiredChecks(rules) != nil || ci.BranchProtectedAt == nil || ci.BranchProtectedAt.IsZero() {
 		t.Fatalf("unknown protection became false: %+v", rules)
+	}
+	if rules.Reason.Message != "У RepoPulse нет доступа к настройкам обязательных проверок в этом репозитории." {
+		t.Fatalf("missing or unsafe explanation of protected branch lookup: %+v", rules.Reason)
+	}
+	if !strings.Contains(actions.Reason.Message, "отказал в доступе") || !strings.Contains(actions.Reason.Message, "список запусков GitHub Actions") ||
+		strings.Contains(actions.Reason.Message, "403") {
+		t.Fatalf("wrong explanation of Actions lookup: %+v", actions.Reason)
 	}
 }
 
 func TestCollectCIDistinguishesEmptyRunsFromDeniedAccess(t *testing.T) {
-	for _, status := range []int{200, 403} {
+	for _, status := range []int{http.StatusOK, http.StatusUnauthorized, http.StatusForbidden} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			repo, window := ciTestInputs()
 			client := NewClient(&http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
@@ -134,9 +142,15 @@ func TestCollectCIDistinguishesEmptyRunsFromDeniedAccess(t *testing.T) {
 			})}, "")
 			ci, sources := client.CollectCI(t.Context(), repo, window)
 			present := ci.RunsPresent(sources[0])
-			if status == 200 && (present == nil || *present || sources[0].Status != "complete") ||
-				status == 403 && (present != nil || sources[0].Status != "unavailable") {
+			if status == http.StatusOK && (present == nil || *present || sources[0].Status != "complete") ||
+				status != http.StatusOK && (present != nil || sources[0].Status != "unavailable") {
 				t.Fatalf("status %d: actions=%+v present=%v", status, sources[0], present)
+			}
+			if status == http.StatusUnauthorized {
+				reason := sources[0].Reason
+				if reason == nil || !strings.Contains(reason.Message, "требует действующую авторизацию") || strings.Contains(reason.Message, "401") {
+					t.Fatalf("authentication problem should be explained without the status: %+v", reason)
+				}
 			}
 		})
 	}

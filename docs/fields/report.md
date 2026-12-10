@@ -24,11 +24,13 @@ HTTP публикует только модели, на которые ссыл�
 | Поле | JSON: тип и значения | protobuf: тип и номер | Обязательное в JSON / null | Описание | Хранение |
 |---|---|---|---|---|---|
 | `Metric.input` | `MetricInput` | `repopulse.common.v1.MetricInput` #1 | да / нет | Сохранённый MetricInput: исходное значение, охват, ограничения и доказательства. | report.reports.payload.categories[].metrics[] → input |
-| `Metric.normalized_score` | `number / null` | `optional double` #2 | да / да | 0..100 либо null; отсутствие балла объясняется reason. | report.reports.payload.categories[].metrics[] → normalized_score |
+| `Metric.normalized_score` | `number / null` | `optional double` #2 | да / да | 0..100 либо null. При частичных данных балл может опираться на подтверждённые сведения и правила выбранной конфигурации расчёта. Отсутствие балла объясняется reason. | report.reports.payload.categories[].metrics[] → normalized_score |
+| `Metric.sample_score` | `number` | `optional double` #7 | нет / нет | Балл тренда активности или успешности GitHub Actions по неполной выборке. Покрытие и общий балл учитывают только `normalized_score`. | report.reports.payload.categories[].metrics[] → sample_score |
 | `Metric.rule_version` | `string` | `string` #3 | да / нет | Версия применённого правила расчёта метрики. | report.reports.payload.categories[].metrics[] → rule_version |
 | `Metric.rule` | `string` | `string` #4 | да / нет | Применённая формула и параметры, без пересчёта в UI. | report.reports.payload.categories[].metrics[] → rule |
 | `Metric.threshold` | `number / null` | `optional double` #5 | да / да | Порог, использованный правилом; null для расчётов без порога. | report.reports.payload.categories[].metrics[] → threshold |
 | `Metric.explanation` | `string` | `string` #6 | да / нет | Объяснение результата или рекомендации, связанное с сохранёнными основаниями. | report.reports.payload.categories[].metrics[] → explanation |
+| `Metric.description` | `string` | `optional string` #8 | нет / нет | Что измеряет метрика по FR-09. Бэкенд дополняет описания в старых отчётах при чтении. | report.reports.payload.categories[].metrics[] → description |
 
 ## Coverage
 
@@ -39,7 +41,7 @@ HTTP публикует только модели, на которые ссыл�
 | `Coverage.calculated` | `integer` | `int32` #1 | да / нет | Количество метрик с числовой нормализованной оценкой, включая нулевую. | report.reports.payload.coverage / report.reports.payload.categories[].coverage → calculated |
 | `Coverage.total` | `integer` | `int32` #2 | да / нет | Полное число метрик в области coverage: 12 для отчёта, число метрик для категории. | report.reports.payload.coverage / report.reports.payload.categories[].coverage → total |
 | `Coverage.percentage` | `number` | `double` #3 | да / нет | calculated/total*100; публичное округление half-up 1 знак. | report.reports.payload.coverage / report.reports.payload.categories[].coverage → percentage |
-| `Coverage.partial` | `integer` | `int32` #4 | да / нет | Количество метрик с частичными данными. | report.reports.payload.coverage / report.reports.payload.categories[].coverage → partial |
+| `Coverage.partial` | `integer` | `int32` #4 | да / нет | Количество метрик с частичными данными, включая метрики с доказанным баллом. | report.reports.payload.coverage / report.reports.payload.categories[].coverage → partial |
 | `Coverage.unavailable` | `integer` | `int32` #5 | да / нет | Количество метрик с недоступными данными. | report.reports.payload.coverage / report.reports.payload.categories[].coverage → unavailable |
 | `Coverage.not_applicable` | `integer` | `int32` #6 | да / нет | Количество метрик, для которых проверка неприменима. | report.reports.payload.coverage / report.reports.payload.categories[].coverage → not_applicable |
 
@@ -64,7 +66,7 @@ HTTP публикует только модели, на которые ссыл�
 | `Finding.rule_id` | `string; ACT_COMMIT_FREQ, ACT_DAYS_SINCE_LAST, ACT_TREND, DOC_README, DOC_SUPPORT_SHARE, TEST_PRESENCE, SEC_SECRETS, SEC_VULN_RISK, SEC_SAST, CI_PRESENT, CI_SUCCESS_RATE, CI_REQUIRED_CHECKS` | `string` #2 | да / нет | Идентификатор правила или метрики, породившей находку. | report.reports.payload.findings[] → rule_id |
 | `Finding.category` | `string; activity, documentation, testing, security, ci_cd` | `string` #3 | да / нет | Категория методики, к которой относится находка. | report.reports.payload.findings[] → category |
 | `Finding.title` | `string` | `string` #4 | да / нет | Короткое название находки или рекомендации. | report.reports.payload.findings[] → title |
-| `Finding.description` | `string` | `string` #5 | да / нет | Описание наблюдения на основании собранных данных. | report.reports.payload.findings[] → description |
+| `Finding.description` | `string` | `string` #5 | да / нет | Понятное пользователю описание наблюдения по сохранённому входу метрики. Известные количества приводятся целыми числами. | report.reports.payload.findings[] → description |
 | `Finding.severity` | `string; critical, high, medium, low, informational` | `string` #6 | да / нет | Серьёзность находки: critical, high, medium, low или informational. | report.reports.payload.findings[] → severity |
 | `Finding.possible_consequence` | `string` | `string` #7 | да / нет | Возможное последствие находки; не утверждает уже произошедший инцидент. | report.reports.payload.findings[] → possible_consequence |
 | `Finding.evidence_ids` | `array<string>` | `repeated string` #8 | да / нет | Идентификаторы доказательств из сохранённых MetricInput.evidence этого отчёта. | report.reports.payload.findings[] → evidence_ids |
@@ -106,7 +108,7 @@ HTTP публикует только модели, на которые ссыл�
 | `Report.snapshot_id` | `string (uuid)` | `string` #3 | да / нет | UUID сохранённого снимка входных данных анализа. | report.reports.snapshot_id |
 | `Report.repository` | `Repository` | `repopulse.common.v1.Repository` #4 | да / нет | Идентичность GitHub-репозитория и зафиксированная ревизия; структура Repository. | report.reports.payload → repository |
 | `Report.assessment_at` | `string (date-time)` | `google.protobuf.Timestamp` #5 | да / нет | Зафиксированный момент оценки t в UTC; не обновляется при чтении результата. | report.reports.payload → assessment_at |
-| `Report.window` | `Window` | `repopulse.common.v1.Window` #6 | да / нет | Точные границы окна активности [t−140 дней, t). | report.reports.payload → window |
+| `Report.window` | `Window` | `repopulse.common.v1.Window` #6 | да / нет | Точные границы окна активности по версии методики. | report.reports.payload → window |
 | `Report.completed_at` | `string (date-time)` | `google.protobuf.Timestamp` #7 | да / нет | Момент окончательного сохранения отчёта в UTC. | report.reports.completed_at |
 | `Report.versions` | `Versions` | `repopulse.common.v1.Versions` #8 | да / нет | Версии схемы, методики, профилей, правил и параметров объяснения для воспроизводимости. | report.reports.payload → versions |
 | `Report.overall_score` | `number / null` | `optional double` #9 | да / да | Итоговый Repo Health Score 0..100; null при невозможности расчёта. Ноль является оценкой. | report.reports.payload → overall_score |

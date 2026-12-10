@@ -216,8 +216,8 @@
             "sample": {
               "collected": 1,
               "total": 1,
-              "numerator": null,
-              "denominator": null,
+              "numerator": 0,
+              "denominator": 3,
               "excluded": null,
               "excluded_reason": null
             },
@@ -228,6 +228,7 @@
             "observed_at": null,
             "exclusions": []
           },
+          "description": "Доля найденных сопроводительных документов среди трёх видов — лицензии, инструкции для участников и кодекса поведения.",
           "normalized_score": 0,
           "rule_version": "rhs-mvp-1.1.0",
           "rule": "100 * share",
@@ -599,7 +600,7 @@
       "rule_id": "DOC_SUPPORT_SHARE",
       "category": "documentation",
       "title": "Отсутствуют сопроводительные документы",
-      "description": "В примере доля равна 0",
+      "description": "Найдено 0 из 3 видов сопроводительных документов. Проверяются лицензия, инструкция для участников и кодекс поведения.",
       "severity": "low",
       "possible_consequence": "Условия использования и участия не описаны",
       "evidence_ids": [],

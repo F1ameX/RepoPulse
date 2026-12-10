@@ -305,6 +305,13 @@ it('restricts secret findings to safe evidence and does not expose extra secret 
   expect(screen.getByText('.env.local')).toBeTruthy();
 });
 
+it('displays the backend observation without the internal metric code', () => {
+  render(<ReportFindings report={report()} />);
+  const findings = within(screen.getByRole('region', { name: 'Проблемы' }));
+  expect(findings.getByText(/Найдено 0 из 3 видов сопроводительных документов/)).toBeTruthy();
+  expect(findings.queryByText(/DOC_SUPPORT_SHARE/)).toBeNull();
+});
+
 it('shows insufficient data when partial sources provide no confirmed value', () => {
   const data = report();
   data.findings = [];
@@ -475,7 +482,7 @@ it('FR-11/FR-13/FR-22: secret finding uses saved safe text and never renders sec
     'При подтверждении значения возможна компрометация доступа.',
   );
   expect(consequence.previousElementSibling?.textContent).toBe('Возможное последствие');
-  expect(screen.getByText('suspicious_assignment')).toBeTruthy();
+  expect(screen.getByText('Строка, похожая на значение токена или пароля')).toBeTruthy();
   expect(screen.getByText('config/app.yml')).toBeTruthy();
   expect(screen.getByText('abc123')).toBeTruthy();
   expect(screen.queryByText(/DO_NOT_RENDER_SECRET/)).toBeNull();

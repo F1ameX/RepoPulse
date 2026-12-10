@@ -62,6 +62,8 @@ func fromMetric(v *wire.Metric) models.Metric {
 	}
 	r.Input = fromMetricInput(v.Input)
 	r.NormalizedScore = v.NormalizedScore
+	r.SampleScore = v.SampleScore
+	r.Description = v.GetDescription()
 	r.RuleVersion = v.RuleVersion
 	r.Rule = v.Rule
 	r.Threshold = v.Threshold

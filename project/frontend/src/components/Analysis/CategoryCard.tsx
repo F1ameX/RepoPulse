@@ -21,7 +21,7 @@ function emptyScoreLabel(category: Category): string {
   ) {
     return 'Неприменимо';
   }
-  return 'Нет данных';
+  return category.status === 'partial' ? 'Не рассчитан' : 'Нет данных';
 }
 
 export function CategoryCard({

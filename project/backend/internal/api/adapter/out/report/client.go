@@ -128,7 +128,7 @@ func (c *Client) GetReport(ctx context.Context, verified models.VerifiedContext,
 	}
 	data := models.SnapshotData{Refs: []models.GitRef{}, Sources: report.Sources, Inputs: inputs, Dependencies: report.Dependencies, Vulnerabilities: []models.Vulnerability{}}
 	if data.Validate() != nil || report.Repository.Validate() != nil || report.Versions.Validate() != nil ||
-		!report.Window.Until.Equal(report.AssessmentAt) || !report.Window.From.Equal(report.AssessmentAt.Add(-140*24*time.Hour)) {
+		!report.Window.Equal(report.Versions.ActivityWindow(report.AssessmentAt)) {
 		return models.Report{}, apidomain.ErrInternal
 	}
 	return report, nil

@@ -17,15 +17,14 @@ import (
 // upstream is fetched by Go, so the received-byte limit is enforced in-stream,
 // rather than by periodically checking an already oversized pack on disk.
 type transport struct {
-	client         *http.Client
-	upstream       string
-	maximum        int64
-	attemptTimeout time.Duration
-	mu             sync.Mutex
-	requestMu      sync.Mutex
-	received       int64
-	attempts       int
-	reason         string
+	client    *http.Client
+	upstream  string
+	maximum   int64
+	mu        sync.Mutex
+	requestMu sync.Mutex
+	received  int64
+	attempts  int
+	reason    string
 }
 
 func (t *transport) failed(code string) {
@@ -41,8 +40,7 @@ func (t *transport) state() (int64, string) {
 	return t.received, t.reason
 }
 
-// The optional tree fetch and the full fetch have separate outcomes but share
-// the same HTTP attempt and byte counters.
+// Each transfer has a separate outcome but shares the attempt and byte counters.
 func (t *transport) clearReason() {
 	t.requestMu.Lock()
 	defer t.requestMu.Unlock()
@@ -51,14 +49,22 @@ func (t *transport) clearReason() {
 	t.reason = ""
 }
 
-func (t *transport) serve(ctx context.Context) (string, func(), error) {
+var errGitHTTPTimeout = errors.New("Git HTTP attempt deadline exceeded")
+
+func transferFailure(ctx context.Context, fallback string) string {
+	if errors.Is(context.Cause(ctx), errGitHTTPTimeout) {
+		return "GIT_HTTP_TIMEOUT"
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "GIT_TIME_LIMIT"
+	}
+	return fallback
+}
+
+func (t *transport) serve(ctx context.Context, attemptTimeout time.Duration) (string, func(), error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", nil, err
-	}
-	attemptTimeout := t.attemptTimeout
-	if attemptTimeout == 0 {
-		attemptTimeout = domain.HTTPAttemptTime
 	}
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.requestMu.Lock()
@@ -88,8 +94,10 @@ func (t *transport) serve(ctx context.Context) (string, func(), error) {
 		if r.URL.RawQuery != "" {
 			url += "?" + r.URL.RawQuery
 		}
-		attempt, cancel := context.WithTimeout(ctx, attemptTimeout)
+		attempt, cancel := context.WithTimeoutCause(ctx, attemptTimeout, errGitHTTPTimeout)
 		defer cancel()
+		stop := context.AfterFunc(r.Context(), cancel)
+		defer stop()
 		request, err := http.NewRequestWithContext(attempt, r.Method, url, body)
 		if err != nil {
 			t.failed("GIT_FETCH_FAILED")
@@ -112,7 +120,7 @@ func (t *transport) serve(ctx context.Context) (string, func(), error) {
 			if errors.Is(err, domain.ErrHTTPAttemptLimit) || errors.Is(err, domain.ErrHTTPInputLimit) {
 				t.failed("GIT_HTTP_LIMIT")
 			} else {
-				t.failed("GIT_TIME_LIMIT")
+				t.failed(transferFailure(attempt, "GIT_FETCH_FAILED"))
 			}
 			http.Error(w, "Git unavailable", http.StatusBadGateway)
 			return
@@ -122,11 +130,7 @@ func (t *transport) serve(ctx context.Context) (string, func(), error) {
 		t.mu.Unlock()
 		response, err := t.client.Do(request)
 		if err != nil {
-			if errors.Is(attempt.Err(), context.DeadlineExceeded) {
-				t.failed("GIT_TIME_LIMIT")
-			} else {
-				t.failed("GIT_FETCH_FAILED")
-			}
+			t.failed(transferFailure(attempt, "GIT_FETCH_FAILED"))
 			http.Error(w, "Git unavailable", http.StatusBadGateway)
 			return
 		}
@@ -179,11 +183,7 @@ func (t *transport) serve(ctx context.Context) (string, func(), error) {
 				return
 			}
 			if readErr != nil {
-				if errors.Is(attempt.Err(), context.DeadlineExceeded) {
-					t.failed("GIT_TIME_LIMIT")
-				} else {
-					t.failed("GIT_FETCH_INTERRUPTED")
-				}
+				t.failed(transferFailure(attempt, "GIT_FETCH_INTERRUPTED"))
 				panic(http.ErrAbortHandler)
 			}
 		}

@@ -33,7 +33,7 @@ func (s *Service) CreateAccepted(ctx context.Context, verified authdomain.Verifi
 	at := domain.UTC(now)
 	a := domain.Analysis{ID: domain.NewID(), SubmissionID: domain.NewID(), RequestID: strings.ToLower(requestID),
 		Owner: owner, Repository: repository, AssessmentAt: at, CreatedAt: at,
-		Window: domain.Window{From: at.Add(-140 * 24 * time.Hour), Until: at}, Versions: versions, Status: "queued"}
+		Window: versions.ActivityWindow(at), Versions: versions, Status: "queued"}
 	if err := a.Validate(); err != nil {
 		return domain.Analysis{}, err
 	}

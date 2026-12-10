@@ -23,12 +23,13 @@ func TestSnapshotPayloadReadsOldRowsAndKeepsCIFacts(t *testing.T) {
 		domain.SourceState{Source: "github", Scope: domain.ActionsScope, Status: "complete", ObtainedAt: &at},
 		domain.SourceState{Source: "github", Scope: domain.BranchRulesScope, Status: "complete", ObtainedAt: &at})
 	zero := 0
-	ci := &domain.GitHubCI{ClassicRequiredChecks: &zero, ClassicObtainedAt: &at, Rules: []domain.BranchRule{
+	ci := &domain.GitHubCI{ClassicRequiredChecks: &zero, ClassicObtainedAt: &at, BranchProtectedAt: &at, Rules: []domain.BranchRule{
 		{RulesetID: "7", Type: "required_status_checks", RequiredChecks: 1, ObtainedAt: at},
-	}, Attempts: []domain.ActionsAttempt{
-		{RunID: "9007199254740993", Attempt: 2, HeadSHA: *snapshot.Repository.CommitSHA, Status: "completed", Conclusion: "success",
-			CreatedAt: at, UpdatedAt: at, ObtainedAt: at},
-	}}
+	}, RequiredCheckPR: &domain.PullRequestCheck{Number: 17, HeadSHA: *snapshot.Repository.CommitSHA, ObtainedAt: at},
+		Attempts: []domain.ActionsAttempt{
+			{RunID: "9007199254740993", Attempt: 2, HeadSHA: *snapshot.Repository.CommitSHA, Status: "completed", Conclusion: "success",
+				CreatedAt: at, UpdatedAt: at, ObtainedAt: at},
+		}}
 	body, err := json.Marshal(storedSnapshot{Snapshot: snapshot, GitHubCI: ci})
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +40,9 @@ func TestSnapshotPayloadReadsOldRowsAndKeepsCIFacts(t *testing.T) {
 	}
 	latest, ok := restored.GitHubCI.LatestCompleted(snapshot.Window)
 	if !ok || latest.RunID != ci.Attempts[0].RunID || latest.Attempt != 2 ||
-		len(restored.GitHubCI.Rules) != 1 || restored.GitHubCI.Rules[0] != ci.Rules[0] {
+		len(restored.GitHubCI.Rules) != 1 || restored.GitHubCI.Rules[0] != ci.Rules[0] ||
+		restored.GitHubCI.BranchProtectedAt == nil || !restored.GitHubCI.BranchProtectedAt.Equal(at) ||
+		restored.GitHubCI.RequiredCheckPR == nil || *restored.GitHubCI.RequiredCheckPR != *ci.RequiredCheckPR {
 		t.Fatalf("changed CI facts after persistence: %+v", restored.GitHubCI)
 	}
 }

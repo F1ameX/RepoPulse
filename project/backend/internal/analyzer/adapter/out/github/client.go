@@ -2,9 +2,11 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -187,13 +189,24 @@ func (c *Client) get(ctx context.Context, path string) ([]byte, int, http.Header
 }
 
 func (c *Client) attempt(ctx context.Context, path string) ([]byte, int, http.Header, error) {
+	return c.attemptRequest(ctx, http.MethodGet, path, nil)
+}
+
+func (c *Client) attemptRequest(ctx context.Context, method, path string, payload []byte) ([]byte, int, http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, domain.HTTPAttemptTime)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, apiOrigin+path, nil)
+	var input io.Reader
+	if payload != nil {
+		input = bytes.NewReader(payload)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, apiOrigin+path, input)
 	if err != nil {
 		return nil, 0, nil, domain.ErrRepositoryCheck
 	}
 	request.Header.Set("Accept", "application/vnd.github+json")
+	if payload != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
 	request.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	request.Header.Set("User-Agent", "RepoPulse")
 	if c.token != "" {

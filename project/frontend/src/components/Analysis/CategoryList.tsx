@@ -43,7 +43,8 @@ function orderCategory(category: Category | undefined, ids: MetricId[]): Categor
         !Array.isArray(metric.input.exclusions) ||
         !Array.isArray(metric.input.evidence) ||
         !('raw_value' in metric.input) ||
-        !isReportScore(metric.normalized_score),
+        !isReportScore(metric.normalized_score) ||
+        !isReportScore(metric.sample_score ?? null),
     )
   )
     return null;

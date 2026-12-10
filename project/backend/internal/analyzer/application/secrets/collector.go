@@ -183,11 +183,11 @@ scan:
 	if code != "" {
 		source.Status = "partial"
 		source.Reason = &domain.Reason{Code: code, Message: "Скан истории на потенциальные секреты ограничен или прерван",
-			CannotConclude: "Нельзя подтвердить отсутствие потенциальных секретов или рассчитать SEC_SECRETS по полному охвату"}
+			CannotConclude: "Совпадения могут быть и в непроверенных коммитах"}
 	} else {
 		total := len(commits)
 		source.Sample.Total = &total
-		_ = input.RawValue.UnmarshalJSON([]byte(fmt.Sprint(matches)))
+		input.RawValue = domain.NewIntegerScalar(matches)
 		input.EvidenceTotal = &totalMatches
 		source.Sample.Numerator, source.Sample.Denominator = &exact, &matches
 	}

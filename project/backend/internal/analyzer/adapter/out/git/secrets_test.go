@@ -39,7 +39,9 @@ func TestSecretsAcrossBranchesAndDeletedHistory(t *testing.T) {
 	}
 	session := &Session{reader: reader, root: root, dir: filepath.Join(root, ".git"), ctx: context.Background()}
 	session.data.Repository.CommitSHA = new(command(t, root, "rev-parse", "HEAD"))
-	session.readHistory(t.Context(), "", false)
+	main := session.walkPinnedHistory(t.Context(), *session.data.Repository.CommitSHA, reader.limits.Commits)
+	session.recordMainHistory(main)
+	session.recordAllHistory(main, session.walkHistory(t.Context(), reader.limits.Commits, "--all"))
 	session.data.Sources = append(session.data.Sources, source("refs", 3, "", "partial"))
 	analysis := domain.Analysis{Versions: domain.Versions{SecretRules: secrets.RulesVersion}}
 	result := secrets.Collect(t.Context(), analysis, session)
@@ -58,7 +60,9 @@ func TestSecretsAcrossBranchesAndDeletedHistory(t *testing.T) {
 	put("oversized.txt", strings.Repeat("a", (1<<20)+1))
 	session.data.Commits = nil
 	session.data.Sources = nil
-	session.readHistory(t.Context(), "", false)
+	main = session.walkPinnedHistory(t.Context(), *session.data.Repository.CommitSHA, reader.limits.Commits)
+	session.recordMainHistory(main)
+	session.recordAllHistory(main, session.walkHistory(t.Context(), reader.limits.Commits, "--all"))
 	session.data.Sources = append(session.data.Sources, source("refs", 3, "", "partial"))
 	result = secrets.Collect(t.Context(), analysis, session)
 	if result.Sources[0].Status != "partial" || result.Sources[0].Reason.Code != "SECRET_BLOB_SIZE_LIMIT" {

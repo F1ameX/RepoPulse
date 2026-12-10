@@ -11,6 +11,8 @@ message Metric {
   string rule = 4;
   optional double threshold = 5;
   string explanation = 6;
+  optional double sample_score = 7;
+  optional string description = 8;
 }
 
 message Coverage {

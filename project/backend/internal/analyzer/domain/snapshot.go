@@ -5,12 +5,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"time"
 )
 
 // Scalar permits only a JSON scalar, never source files, arbitrary objects or logs.
 // Its zero value is unknown (null), distinct from confirmed zero and false.
 type Scalar struct{ value string }
+
+func NewIntegerScalar(value int) Scalar {
+	return Scalar{value: strconv.Itoa(value)}
+}
 
 func (v Scalar) MarshalJSON() ([]byte, error) {
 	if len(v.value) == 0 {

@@ -46,7 +46,7 @@ func parseNPM(manifest, lock []byte) result {
 		}
 	}
 	if len(lock) == 0 {
-		r.issue("NPM_LOCK_MISSING", "Корневой package-lock.json отсутствует; точные версии npm неизвестны")
+		r.issue("NPM_LOCK_MISSING", "В корне нет package-lock.json. Одного package.json недостаточно: для проверки уязвимостей нужны точные версии из package-lock.json v2/v3")
 		return r
 	}
 	var locked struct {
@@ -58,7 +58,7 @@ func parseNPM(manifest, lock []byte) result {
 		return r
 	}
 	if locked.LockfileVersion != 2 && locked.LockfileVersion != 3 {
-		r.issue("NPM_LOCK_UNSUPPORTED", "Поддерживаются только package-lock.json v2/v3")
+		r.issue("NPM_LOCK_UNSUPPORTED", "Версия package-lock.json не поддерживается: проверка работает только с lock-файлами v2 и v3")
 		return r
 	}
 	if locked.Packages == nil {
@@ -72,7 +72,7 @@ func parseNPM(manifest, lock []byte) result {
 	sort.Strings(sorted)
 	for _, name := range sorted {
 		if names[name] == "unsupported" {
-			r.issue("NPM_REFERENCE_UNSUPPORTED", "npm-ссылки, aliases и workspace-зависимости не разрешаются этим профилем")
+			r.issue("NPM_REFERENCE_UNSUPPORTED", "Часть npm-зависимостей задана ссылками, псевдонимами или workspace-ссылками. Их точные версии эта версия сервиса не определяет")
 			continue
 		}
 		raw, found := locked.Packages["node_modules/"+name]
@@ -82,7 +82,7 @@ func parseNPM(manifest, lock []byte) result {
 			Link    bool   `json:"link"`
 		}
 		if !found || json.Unmarshal(raw, &entry) != nil || entry.Link || entry.Name != "" && entry.Name != name || !npmVersion.MatchString(entry.Version) || !semver.IsValid("v"+entry.Version) {
-			r.issue("NPM_VERSION_UNRESOLVED", "Для части прямых npm-зависимостей нет точной версии в packages корневого lock-файла")
+			r.issue("NPM_VERSION_UNRESOLVED", "В package-lock.json не найдены точные версии части прямых npm-зависимостей. Диапазоны из package.json не используются для проверки уязвимостей")
 			continue
 		}
 		r.deps = append(r.deps, dependency("npm", name, entry.Version, "package.json", fmt.Sprintf("npm_lock_v%d", locked.LockfileVersion)))

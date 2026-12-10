@@ -81,10 +81,83 @@ function makeCategory(overrides: Partial<Category> = {}): Category {
   };
 }
 
+it('shows the backend description of what the metric measures', () => {
+  const description = 'Число полных суток с последнего коммита основной ветки до момента оценки.';
+  render(<MetricDetails metric={makeMetric({ id: 'ACT_DAYS_SINCE_LAST' }, { description })} />);
+  expect(screen.getByText(description)).toBeTruthy();
+});
+
 it('FR-13: 0 — валидное значение, не N/A', () => {
   render(<MetricDetails metric={makeMetric({ raw_value: 0 })} />);
-  expect(screen.getByText('0,00')).toBeTruthy();
+  expect(screen.getByText('0')).toBeTruthy();
   expect(screen.queryByText('N/A')).toBeNull();
+});
+
+it('shows activity from an incomplete sample without displaying a score', () => {
+  const reason = {
+    code: 'GIT_TIME_LIMIT',
+    message: 'Исчерпан бюджет Git',
+    cannot_conclude: 'Полный охват неизвестен',
+  };
+  const makePartial = (input: Partial<Metric['input']>) =>
+    makeMetric(
+      { status: 'partial', reason, ...input },
+      {
+        normalized_score: null,
+        rule_version: 'rhs-mvp-1.2.0',
+      },
+    );
+  const metrics = [
+    makePartial({
+      id: 'ACT_COMMIT_FREQ',
+      raw_value: 39.827,
+      unit: 'commits_per_week',
+      sample: {
+        ...makeMetric().input.sample,
+        collected: 512,
+        total: null,
+        numerator: 512,
+        denominator: 90,
+      },
+    }),
+    makePartial({
+      id: 'ACT_DAYS_SINCE_LAST',
+      raw_value: 0,
+      unit: 'days',
+      observed_at: '2026-12-09T03:52:11Z',
+    }),
+    makePartial({ id: 'ACT_TREND', raw_value: 1.25, unit: 'ratio', series: [8, 10] }),
+  ];
+  render(<CategoryCard category={makeCategory({ status: 'partial', metrics })} defaultOpen />);
+  expect(screen.getByText('Не менее 39')).toBeTruthy();
+  expect(screen.getByText('Не более 0')).toBeTruthy();
+  expect(screen.getByText('Самый свежий коммит в выборке:')).toBeTruthy();
+  expect(screen.getByText('1,2500 по выборке')).toBeTruthy();
+  expect(screen.getByText('Число коммитов по неделям:')).toBeTruthy();
+  expect(screen.getByText(/дней: 90/)).toBeTruthy();
+  expect(screen.getAllByText('Не рассчитан')).toHaveLength(4);
+  expect(screen.queryByText('N/A')).toBeNull();
+});
+
+it('renders a zero trend score with the sample label', () => {
+  const metric = makeMetric(
+    {
+      id: 'ACT_TREND',
+      raw_value: 0,
+      status: 'partial',
+      series: [20, 0],
+      reason: {
+        code: 'GIT_TIME_LIMIT',
+        message: 'Исчерпан бюджет Git',
+        cannot_conclude: 'Окно неполное',
+      },
+    },
+    { normalized_score: null, sample_score: 0 },
+  );
+  render(<MetricDetails metric={metric} />);
+  expect(screen.getByText('Балл по выборке')).toBeTruthy();
+  expect(screen.getByText('0,0')).toBeTruthy();
+  expect(screen.queryByText('Не рассчитан')).toBeNull();
 });
 
 it('FR-13: false рендерится как «Не обнаружено», не N/A', () => {
@@ -289,7 +362,7 @@ it('FR-13: partial с причиной → причина показана ря�
       })}
     />,
   );
-  expect(screen.getByText('12,00')).toBeTruthy();
+  expect(screen.getByText('Не менее 12')).toBeTruthy();
   expect(screen.getAllByText(/Получена часть истории/).length).toBeGreaterThanOrEqual(1);
   expect(screen.getAllByText(/Полная оценка недоступна/).length).toBeGreaterThanOrEqual(1);
 });
@@ -314,21 +387,53 @@ it('FR-13: collected известен, total — нет → явно сказа�
   expect(sampleLine.textContent).toContain('полный объём неизвестен');
 });
 
-it('FR-10: порог и версия методики выводятся, rule — нет', () => {
+it('shows the methodology version and omits the threshold from metric details', () => {
   render(
     <MetricDetails
       metric={makeMetric(undefined, {
         rule: 'commits_in_window / weeks',
         rule_version: 'rhs-mvp-1.1.0',
         threshold: 10,
+        explanation:
+          'Частота по собранным коммитам уже достигла порога 10 коммитов в неделю. При любой большей частоте балл также равен 100.',
       })}
     />,
   );
-  expect(screen.getByText(/Порог:/).parentElement?.textContent).toContain('10');
+  expect(screen.queryByText(/порог/i)).toBeNull();
+  expect(screen.getByText('Собранных коммитов достаточно для 100 баллов по частоте.')).toBeTruthy();
   expect(screen.getByText(/Версия методики:/).parentElement?.textContent).toContain(
     'rhs-mvp-1.1.0',
   );
   expect(screen.queryByText(/Правило:/)).toBeNull();
+});
+
+it('показывает долю и балл CI по выборке с понятными счётчиками', () => {
+  const metric = makeMetric(
+    {
+      id: 'CI_SUCCESS_RATE',
+      unit: 'ratio',
+      status: 'partial',
+      raw_value: 567 / 583,
+      sample: {
+        ...makeMetric().input.sample,
+        collected: 700,
+        total: null,
+        numerator: 567,
+        denominator: 583,
+      },
+      exclusions: [
+        { reason: 'cancelled', count: 11 },
+        { reason: 'skipped', count: 106 },
+      ],
+    },
+    { normalized_score: null, sample_score: 97.3 },
+  );
+  render(<MetricDetails metric={metric} />);
+  expect(screen.getByText('97,3% по выборке')).toBeTruthy();
+  expect(screen.getByText('Балл по выборке')).toBeTruthy();
+  expect(screen.getByText('Успешных запусков — 567 из 583')).toBeTruthy();
+  expect(screen.getByText('отменено: 11, пропущено: 106')).toBeTruthy();
+  expect(screen.queryByText('N/A')).toBeNull();
 });
 
 it('FR-10: CI_SUCCESS_RATE показывается процентом с одним знаком', () => {
@@ -590,7 +695,7 @@ it('FR-10: TEST_PRESENCE показывает только название ме
 
 it('FR-10: DOC_SUPPORT_SHARE показывает только название метрики', () => {
   render(<MetricDetails metric={makeMetric({ id: 'DOC_SUPPORT_SHARE', raw_value: 0.5 })} />);
-  expect(screen.getByText('Доля поддерживающих файлов')).toBeTruthy();
+  expect(screen.getByText('Сопроводительные документы')).toBeTruthy();
   expect(screen.queryByText('DOC_SUPPORT_SHARE')).toBeNull();
 });
 
@@ -598,7 +703,7 @@ it('FR-10: SEC_SAST, CI_PRESENT и CI_REQUIRED_CHECKS тоже подписан�
   const { rerender } = render(
     <MetricDetails metric={makeMetric({ id: 'SEC_SAST', raw_value: false })} />,
   );
-  expect(screen.getByText('SAST')).toBeTruthy();
+  expect(screen.getByText('Статический анализ безопасности')).toBeTruthy();
   expect(screen.queryByText('SEC_SAST')).toBeNull();
 
   rerender(<MetricDetails metric={makeMetric({ id: 'CI_PRESENT', raw_value: true })} />);
@@ -608,6 +713,41 @@ it('FR-10: SEC_SAST, CI_PRESENT и CI_REQUIRED_CHECKS тоже подписан�
   rerender(<MetricDetails metric={makeMetric({ id: 'CI_REQUIRED_CHECKS', raw_value: false })} />);
   expect(screen.getByText('Обязательные проверки CI')).toBeTruthy();
   expect(screen.queryByText('CI_REQUIRED_CHECKS')).toBeNull();
+});
+
+it('показывает балл за защиту ветки, когда правила обязательных проверок недоступны', () => {
+  render(
+    <MetricDetails
+      metric={makeMetric(
+        {
+          id: 'CI_REQUIRED_CHECKS',
+          status: 'partial',
+          raw_value: null,
+          reason: {
+            code: 'CI_BRANCH_PROTECTION_CONFIRMED',
+            message: 'Защита ветки учитывается в оценке CI/CD.',
+            cannot_conclude: 'GitHub не предоставил настройки обязательных проверок.',
+          },
+        },
+        {
+          description: 'Нужно ли пройти проверки CI перед слиянием в основную ветку.',
+          normalized_score: 100,
+          explanation: 'Балл начислен за защиту основной ветки.',
+        },
+      )}
+    />,
+  );
+  expect(screen.getByText('Основная ветка защищена')).toBeTruthy();
+  expect(screen.getByText('Балл за защиту ветки')).toBeTruthy();
+  expect(screen.getByText('100,0')).toBeTruthy();
+  expect(screen.getByText('Частичные данные')).toBeTruthy();
+  expect(screen.queryByText(/У RepoPulse нет прав на чтение настроек защиты ветки/)).toBeNull();
+  expect(
+    screen.getByText('Нужно ли пройти проверки CI перед слиянием в основную ветку.'),
+  ).toBeTruthy();
+  expect(screen.getByText('Защита ветки учитывается в оценке CI/CD.')).toBeTruthy();
+  expect(screen.queryByText(/GitHub не предоставил настройки обязательных проверок/)).toBeNull();
+  expect(screen.queryByText('N/A')).toBeNull();
 });
 
 it('FR-13: отсутствующий input.status → ошибка в блоке, без значения и N/A', () => {
@@ -798,7 +938,7 @@ it('FR-13/FR-22: security keeps coverage and dependencies inside the relevant me
       .length,
   ).toBeGreaterThanOrEqual(2);
   expect(screen.getAllByText(/Отсутствие уязвимостей не подтверждено/).length).toBeGreaterThan(0);
-  expect(screen.getByText('suspicious_assignment')).toBeTruthy();
+  expect(screen.getByText('Строка, похожая на значение токена или пароля')).toBeTruthy();
   expect(screen.getByText('config/app.yml')).toBeTruthy();
   expect(screen.getByText('abc123')).toBeTruthy();
   expect(screen.queryByText('DO_NOT_RENDER_SECRET_VALUE')).toBeNull();
@@ -873,7 +1013,7 @@ it('FR-22: SEC_SECRETS never renders raw_value even if it contains unsafe text',
   render(<MetricDetails metric={metric} />);
 
   expect(screen.getByText('Обнаружены потенциальные совпадения')).toBeTruthy();
-  expect(screen.getByText('private_key_header')).toBeTruthy();
+  expect(screen.getByText('Заголовок закрытого ключа')).toBeTruthy();
   expect(screen.getByText('config/app.yml')).toBeTruthy();
   expect(screen.getByText('abc123')).toBeTruthy();
   expect(screen.queryByText(/DO_NOT_RENDER_/)).toBeNull();

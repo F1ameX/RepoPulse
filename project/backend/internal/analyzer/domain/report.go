@@ -12,8 +12,10 @@ type Coverage struct {
 }
 
 type Metric struct {
+	Description     string      `json:"description,omitempty"`
 	Input           MetricInput `json:"input"`
 	NormalizedScore *float64    `json:"normalized_score"`
+	SampleScore     *float64    `json:"sample_score,omitempty"`
 	RuleVersion     string      `json:"rule_version"`
 	Rule            string      `json:"rule"`
 	Threshold       *float64    `json:"threshold"`

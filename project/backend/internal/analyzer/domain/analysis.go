@@ -45,6 +45,9 @@ type Window struct {
 	Until time.Time `json:"until"`
 }
 
+// ExtendedGitCollectorProfile gives commit metadata for activity its own budget.
+const ExtendedGitCollectorProfile = "github-mvp-1.2.0"
+
 type Versions struct {
 	Schema                string `json:"schema"`
 	Methodology           string `json:"methodology"`
@@ -154,8 +157,7 @@ func (v Versions) Validate() error {
 func (a Analysis) Validate() error {
 	if !ValidID(a.ID) || !ValidID(a.SubmissionID) || !ValidID(a.RequestID) ||
 		a.AssessmentAt.IsZero() || a.CreatedAt.Before(a.AssessmentAt) ||
-		!a.Window.Until.Equal(a.AssessmentAt) ||
-		!a.Window.From.Equal(a.AssessmentAt.Add(-140*24*time.Hour)) {
+		!a.Window.Equal(a.Versions.ActivityWindow(a.AssessmentAt)) {
 		return fmt.Errorf("%w: analysis metadata", ErrInvalidData)
 	}
 	if err := a.Owner.Validate(); err != nil {

@@ -11,7 +11,7 @@ import (
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 )
 
-const testExplanation = "Файловый признак тестов. Тесты не запускались, покрытие и успешность не измерялись."
+const testExplanation = "Проверяем, есть ли в репозитории тестовые файлы."
 
 // TreeInputs uses only paths and modes from the pinned Git tree. It retains
 // observed evidence from a partial tree without assigning a raw value or score.
@@ -116,7 +116,8 @@ func treeInput(id, unit string, tree domain.SourceState, revision *string, paths
 
 // TreeCategories scores the documentation and test indicators from snapshot inputs.
 func (e *Engine) TreeCategories(versions domain.Versions, inputs []domain.MetricInput) ([]domain.Category, error) {
-	if err := e.checkVersions(versions); err != nil {
+	e, err := e.ForVersions(versions)
+	if err != nil {
 		return nil, err
 	}
 	byID := make(map[string]domain.MetricInput, len(inputs))
@@ -189,9 +190,9 @@ func (e *Engine) treeMetric(input domain.MetricInput, spec metricConfig) (domain
 			metric.Explanation = "README найден в корне репозитория, поэтому метрика даёт 100 баллов."
 		}
 		if input.ID == "TEST_PRESENCE" {
-			metric.Explanation = "Полная проверка дерева с исходниками дала 0 файловых признаков тестов, поэтому балл равен 0. " + testExplanation
+			metric.Explanation = "Тестовые файлы не найдены."
 			if *present {
-				metric.Explanation = "В дереве найден файловый признак тестов, поэтому метрика даёт 100 баллов. " + testExplanation
+				metric.Explanation = "В репозитории есть тестовые файлы."
 			}
 		}
 	case "share":

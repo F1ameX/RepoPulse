@@ -20,15 +20,28 @@
           "x-storage": "report.reports.payload.categories[].metrics[] → input",
           "description": "Сохранённый MetricInput: исходное значение, охват, ограничения и доказательства."
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Понятное пользователю описание того, что измеряет метрика.",
+          "x-storage": "report.reports.payload.categories[].metrics[] → description"
+        },
         "normalized_score": {
           "type": [
             "number",
             "null"
           ],
-          "description": "0..100 либо null; отсутствие балла объясняется reason.",
+          "description": "0..100 либо null. При частичных данных балл может опираться на подтверждённые сведения и правила выбранной конфигурации расчёта. Отсутствие балла объясняется reason.",
           "minimum": 0,
           "maximum": 100,
           "x-storage": "report.reports.payload.categories[].metrics[] → normalized_score"
+        },
+        "sample_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Балл тренда активности или успешности GitHub Actions по неполной выборке. Учитывается только при отображении метрики.",
+          "x-storage": "report.reports.payload.categories[].metrics[] → sample_score"
         },
         "rule_version": {
           "type": "string",
@@ -91,7 +104,7 @@
         },
         "partial": {
           "type": "integer",
-          "description": "Количество метрик с частичными данными.",
+          "description": "Количество метрик с частичными данными, включая метрики с доказанным баллом.",
           "minimum": 0,
           "maximum": 12,
           "x-storage": "report.reports.payload.coverage / report.reports.payload.categories[].coverage → partial"
@@ -263,7 +276,7 @@
         },
         "description": {
           "type": "string",
-          "description": "Описание наблюдения на основании собранных данных.",
+          "description": "Понятное пользователю описание наблюдения по сохранённому входу метрики. Известные количества приводятся целыми числами.",
           "x-storage": "report.reports.payload.findings[] → description"
         },
         "severity": {
@@ -490,7 +503,7 @@
         "window": {
           "$ref": "../../common/v1/schemas.json#/$defs/Window",
           "x-storage": "report.reports.payload → window",
-          "description": "Точные границы окна активности [t−140 дней, t)."
+          "description": "Точные границы окна активности по версии методики."
         },
         "completed_at": {
           "type": "string",

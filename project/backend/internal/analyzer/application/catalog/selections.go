@@ -12,7 +12,7 @@ import (
 
 var ErrSelection = errors.New("invalid catalog selection")
 
-type selection struct {
+type Selection struct {
 	FindingID        string `json:"finding_id"`
 	RecommendationID string `json:"recommendation_id"`
 	VariantID        string `json:"variant_id"`
@@ -35,36 +35,17 @@ func ApplySelections(r *domain.ReportData, body []byte, model string) error {
 	if len(body) > 65536 || strings.TrimSpace(model) == "" || len(options) != len(r.Recommendations) || len(options) != len(r.Findings) || len(options) > 12 {
 		return ErrSelection
 	}
-	d := json.NewDecoder(bytes.NewReader(body))
-	if err := uniqueObjectKeys(d, 0); err != nil {
-		return ErrSelection
-	}
-	if _, err := d.Token(); err != io.EOF {
-		return ErrSelection
-	}
-	var response struct {
-		Selections []selection `json:"explanation_selections"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&response) != nil || response.Selections == nil || len(response.Selections) != len(options) {
-		return ErrSelection
-	}
-	byPair := map[[2]string]int{}
-	for i, item := range options {
-		key := [2]string{item.FindingID, item.RecommendationID}
-		if _, exists := byPair[key]; exists {
-			return ErrSelection
-		}
-		byPair[key] = i
+	selections, err := ValidateSelections(options, body)
+	if err != nil {
+		return err
 	}
 	choices := make([]string, len(options))
-	for _, item := range response.Selections {
-		index, exists := byPair[[2]string{item.FindingID, item.RecommendationID}]
-		if !exists || choices[index] != "" || (item.VariantID != "short" && item.VariantID != "expanded") {
-			return ErrSelection
+	for i, option := range options {
+		for _, selected := range selections {
+			if selected.FindingID == option.FindingID && selected.RecommendationID == option.RecommendationID {
+				choices[i] = selected.VariantID
+			}
 		}
-		choices[index] = item.VariantID
 	}
 	for i, variant := range choices {
 		r.Recommendations[i].VariantID = variant
@@ -141,4 +122,44 @@ func uniqueObjectKeys(d *json.Decoder, depth int) error {
 	}
 	_, err = d.Token()
 	return err
+}
+
+// ValidateSelections validates the complete provider response against precisely
+// the prepared pairs. It does not change the report or trust model-written text.
+func ValidateSelections(options []Variants, body []byte) ([]Selection, error) {
+	if len(body) > 65536 || len(options) == 0 || len(options) > 12 {
+		return nil, ErrSelection
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
+	if err := uniqueObjectKeys(d, 0); err != nil {
+		return nil, ErrSelection
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return nil, ErrSelection
+	}
+	var response struct {
+		Selections []Selection `json:"explanation_selections"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&response) != nil || response.Selections == nil || len(response.Selections) != len(options) {
+		return nil, ErrSelection
+	}
+	byPair := map[[2]string]int{}
+	for i, item := range options {
+		key := [2]string{item.FindingID, item.RecommendationID}
+		if _, exists := byPair[key]; exists {
+			return nil, ErrSelection
+		}
+		byPair[key] = i
+	}
+	choices := make([]string, len(options))
+	for _, item := range response.Selections {
+		index, exists := byPair[[2]string{item.FindingID, item.RecommendationID}]
+		if !exists || choices[index] != "" || (item.VariantID != "short" && item.VariantID != "expanded") {
+			return nil, ErrSelection
+		}
+		choices[index] = item.VariantID
+	}
+	return response.Selections, nil
 }

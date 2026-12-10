@@ -255,7 +255,7 @@
         "window": {
           "$ref": "../../common/v1/schemas.json#/$defs/Window",
           "x-storage": "analyzer.snapshots.payload → window",
-          "description": "Точные границы окна активности [t−140 дней, t)."
+          "description": "Точные границы окна активности по версии методики."
         },
         "refs": {
           "type": "array",

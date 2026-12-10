@@ -141,7 +141,7 @@ func (s *Service) CreateAnalysis(ctx context.Context, command CreateAnalysisComm
 	a := domain.Analysis{
 		ID: domain.NewID(), SubmissionID: submission.ID, RequestID: submission.RequestID,
 		Owner: submission.Owner, Repository: repository, AssessmentAt: submission.AssessmentAt,
-		Window:   domain.Window{From: submission.AssessmentAt.Add(-140 * 24 * time.Hour), Until: submission.AssessmentAt},
+		Window:   s.versions.ActivityWindow(submission.AssessmentAt),
 		Versions: s.versions, Status: "queued", CreatedAt: domain.UTC(s.now()),
 	}
 	if err := a.Validate(); err != nil {

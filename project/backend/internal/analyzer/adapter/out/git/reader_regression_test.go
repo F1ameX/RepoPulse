@@ -56,20 +56,16 @@ func TestLimitedMergeHistoryDoesNotInventNonMainCommits(t *testing.T) {
 	if len(data.Commits) != limits.Commits || !hasReason(data, "GIT_COMMIT_LIMIT") {
 		t.Fatal("fixture did not reach the history limit")
 	}
-	unknown := 0
 	for _, item := range data.Commits {
 		// Every advertised ref is an ancestor of the merge. Check reachability
 		// using unrestricted Git only for this small, trusted test fixture.
 		command(t, work, "merge-base", "--is-ancestor", item.SHA, merge)
-		if item.Main != nil && !*item.Main {
-			t.Fatalf("ancestor %s was classified outside main in a limited walk", item.SHA)
-		}
-		if item.Main == nil {
-			unknown++
+		if item.Main == nil || !*item.Main {
+			t.Fatalf("known ancestor %s was not classified as main", item.SHA)
 		}
 	}
-	if unknown == 0 {
-		t.Fatal("fixture did not exercise unknown membership outside the main prefix")
+	if data.MainWalkComplete || data.PinnedCommit == nil || data.PinnedCommit.SHA != merge {
+		t.Fatal("history limit lost the pinned date or claimed complete ancestry")
 	}
 }
 
@@ -109,7 +105,7 @@ sha=` + quote(sha) + `
 case "$operation" in
 ls-remote) printf 'ref: refs/heads/main\tHEAD\n%s\tHEAD\n%s\trefs/heads/main\n' "$sha" "$sha" ;;
 cat-file) printf 'commit\n' ;;
-ls-tree) printf '100644 blob %s 1\tREADME.md\000' "$sha" ;;
+ls-tree) printf '100644 blob %s\tREADME.md\000' "$sha" ;;
 rev-list)
 if [ -n "$timestamp" ]; then printf '946684800 %s\n' "$sha"; else printf '%s\n' "$sha"; fi ;;
 esac

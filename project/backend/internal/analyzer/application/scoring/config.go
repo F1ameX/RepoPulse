@@ -9,13 +9,23 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 )
 
 //go:embed config/rhs-mvp-1.1.0.json
-var defaultConfig []byte
+var legacyConfig []byte
+
+//go:embed config/rhs-mvp-1.2.0.json
+var activity90Config []byte
+
+// CertainActivityScoringVersion scores bounds that guarantee the same result for every possible completion.
+const CertainActivityScoringVersion = "rhs-mvp-1.2.1"
+
+// TrendSampleScoringVersion adds a separate score for the observed weekly counters.
+const TrendSampleScoringVersion = "rhs-mvp-1.2.2"
 
 type parameters struct {
 	Max             *float64           `json:"max,omitempty"`
@@ -36,28 +46,67 @@ type categoryConfig struct {
 	Metrics []metricConfig `json:"metrics"`
 }
 type configuration struct {
-	MethodologyVersion      string             `json:"methodology_version"`
-	ApprovalState           string             `json:"approval_state"`
-	Platform                string             `json:"platform"`
-	WindowDays              int                `json:"window_days"`
-	PeriodDays              int                `json:"period_days"`
-	MaxPeriods              int                `json:"max_periods"`
-	DisplayDecimalPlaces    int                `json:"display_decimal_places"`
-	Categories              []categoryConfig   `json:"categories"`
-	FindingThresholds       map[string]float64 `json:"finding_thresholds"`
-	SupportingDocuments     []string           `json:"supporting_documents"`
-	Notes                   string             `json:"notes"`
-	ScoringConfigVersion    string             `json:"scoring_config_version"`
-	CategoryWeightBasis     string             `json:"category_weight_basis"`
-	CollectorProfileVersion string             `json:"collector_profile_version"`
-	ScoreMetricCount        int                `json:"score_metric_count"`
+	MethodologyVersion          string             `json:"methodology_version"`
+	ApprovalState               string             `json:"approval_state"`
+	Platform                    string             `json:"platform"`
+	WindowDays                  int                `json:"window_days"`
+	PeriodDays                  int                `json:"period_days"`
+	MaxPeriods                  int                `json:"max_periods"`
+	DisplayDecimalPlaces        int                `json:"display_decimal_places"`
+	Categories                  []categoryConfig   `json:"categories"`
+	FindingThresholds           map[string]float64 `json:"finding_thresholds"`
+	SupportingDocuments         []string           `json:"supporting_documents"`
+	Notes                       string             `json:"notes"`
+	ScoringConfigVersion        string             `json:"scoring_config_version"`
+	CategoryWeightBasis         string             `json:"category_weight_basis"`
+	CollectorProfileVersion     string             `json:"collector_profile_version"`
+	CompatibleCollectorProfiles []string           `json:"compatible_collector_profiles,omitempty"`
+	ScoreMetricCount            int                `json:"score_metric_count"`
 }
 
 // Engine owns its decoded configuration; callers cannot mutate its weights.
 // A new deployed configuration must have a new version; saved snapshots keep theirs.
-type Engine struct{ config configuration }
+type Engine struct {
+	config   configuration
+	previous []*Engine
+}
 
-func Default() (*Engine, error) { return Load(bytes.NewReader(defaultConfig)) }
+func Default() (*Engine, error) {
+	activity90, err := Load(bytes.NewReader(activity90Config))
+	if err != nil {
+		return nil, err
+	}
+	legacy, err := Load(bytes.NewReader(legacyConfig))
+	if err != nil {
+		return nil, err
+	}
+	// The bound-based rule uses the same fixed window, thresholds and weights.
+	certain := &Engine{config: activity90.config}
+	certain.config.ScoringConfigVersion = CertainActivityScoringVersion
+	trend := &Engine{config: certain.config}
+	trend.config.ScoringConfigVersion = TrendSampleScoringVersion
+	ciProof := &Engine{config: trend.config}
+	ciProof.config.ScoringConfigVersion = domain.CIRequiredProofScoringVersion
+	current := &Engine{config: ciProof.config, previous: []*Engine{ciProof, trend, certain, activity90, legacy}}
+	current.config.ScoringConfigVersion = domain.CIBranchProtectionScoringVersion
+	return current, nil
+}
+
+// ForVersions selects the calculator for a new job or a saved analysis.
+func (e *Engine) ForVersions(versions domain.Versions) (*Engine, error) {
+	err := e.checkVersions(versions)
+	if err == nil {
+		return e, nil
+	}
+	if e != nil {
+		for _, previous := range e.previous {
+			if previous.checkVersions(versions) == nil {
+				return previous, nil
+			}
+		}
+	}
+	return nil, err
+}
 
 // Load rejects missing weights/parameters and unknown or duplicate metric IDs.
 // Category definitions share the normative configuration, including those
@@ -82,8 +131,9 @@ func invalid(field string) error  { return fmt.Errorf("%w: scoring %s", domain.E
 func positive(value float64) bool { return value > 0 && !math.IsNaN(value) && !math.IsInf(value, 0) }
 
 func (c configuration) validate() error {
+	windowDays := (domain.Versions{Methodology: c.MethodologyVersion}).ActivityWindowDays()
 	if strings.TrimSpace(c.MethodologyVersion) == "" || strings.TrimSpace(c.ScoringConfigVersion) == "" || strings.TrimSpace(c.CollectorProfileVersion) == "" ||
-		c.Platform != "github" || c.WindowDays != 140 || c.PeriodDays != 7 || c.MaxPeriods != 20 ||
+		c.Platform != "github" || c.WindowDays != windowDays || c.PeriodDays != 7 || c.MaxPeriods != windowDays/7 ||
 		c.DisplayDecimalPlaces != 1 || c.ScoreMetricCount != 12 || len(c.Categories) != 5 {
 		return invalid("configuration metadata")
 	}
@@ -171,7 +221,7 @@ func (c configuration) validate() error {
 }
 
 func (e *Engine) checkVersions(versions domain.Versions) error {
-	if e == nil || versions.Methodology != e.config.MethodologyVersion || versions.ScoringConfig != e.config.ScoringConfigVersion || versions.CollectorProfile != e.config.CollectorProfileVersion {
+	if e == nil || versions.Methodology != e.config.MethodologyVersion || versions.ScoringConfig != e.config.ScoringConfigVersion || (versions.CollectorProfile != e.config.CollectorProfileVersion && !slices.Contains(e.config.CompatibleCollectorProfiles, versions.CollectorProfile)) {
 		return invalid("snapshot/configuration version mismatch")
 	}
 	return nil

@@ -92,18 +92,18 @@ func successInput(a domain.Analysis, source domain.SourceState, attempts []Attem
 	input.EvidenceLimited = evidenceTotal > len(input.Evidence)
 	if invalid && source.Status == "complete" {
 		source.Status, source.Fingerprint, source.Sample.Total = "partial", nil, nil
-		source.Reason = &domain.Reason{Code: "CI_ACTIONS_INVALID", Message: "В истории GitHub Actions есть некорректные или противоречивые записи",
-			CannotConclude: "Нельзя подтвердить долю успехов для полной выборки"}
+		source.Reason = domain.GitHubCIReason(domain.ActionsScope, "CI_ACTIONS_INVALID")
 		input.Sample.Total = nil
 		input.Status, input.Reason = source.Status, source.Reason
 	}
+	if ratio, ok := input.Sample.CIRunSuccessRatio(); ok {
+		input.RawValue = scalar(strconv.FormatFloat(ratio, 'g', -1, 64))
+	}
 	if input.Status == "complete" {
 		input.EvidenceTotal = &evidenceTotal
-		if denominator > 0 {
-			input.RawValue = scalar(strconv.FormatFloat(float64(numerator)/float64(denominator), 'g', -1, 64))
-		} else {
+		if denominator == 0 {
 			input.Status = "not_applicable"
-			input.Reason = &domain.Reason{Code: "CI_NO_ELIGIBLE_RUNS", Message: "В окне нет учитываемых завершённых запусков GitHub Actions",
+			input.Reason = &domain.Reason{Code: "CI_NO_ELIGIBLE_RUNS", Message: "За этот период нет завершённых запусков, подходящих для оценки",
 				CannotConclude: "Доля успешных запусков не определена"}
 		}
 	}

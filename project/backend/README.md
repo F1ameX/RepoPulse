@@ -162,26 +162,39 @@ OAuth выполняется фоновым компонентом жизнен�
 Одну учётную запись нельзя одновременно использовать вне этого механизма
 или в развёртываниях с разными БД, если требуется общий лимит аккаунта.
 
-### Зависимость от каталога #18536
+### Каталог и штатный запуск
 
-**Каталог и строгий валидатор #18536 в этом checkout отсутствуют.** Их реализация
-оставлена исполнителю соседней задачи. Обычный запуск Analyzer подключает
-обработку объяснений, но с отсутствующим каталогом не вызывает генерацию.
-Транспортные тесты не означают готовность сквозного AI-пути.
+Штатные RunWithProcessor и OpenWorker подключают
+application/explanation.RecommendationCatalog. Он использует существующие
+catalog.Options и catalog.ValidateSelections: отправляет только версии каталога,
+ID пар finding/recommendation и разрешённые тексты short/expanded.
+Сырые исходники, снимки, значения секретов и ключи в запрос генерации не входят.
+Ответ проверяется целиком: лишние поля/JSON, неизвестные ID, пропуски и дубли
+отклоняются без частичного применения. AI выбирает вариант, а не создаёт
+оценки, находки или действия.
 
-Граница интеграции — `application/explanation.Catalog`:
+RunWithExplanationCatalog позволяет явно подменить каталог; nil отключает
+генерацию на этом пути. Численный Calculate/Replay не обращается к AI.
 
-- `Prepare(Analysis, SnapshotData, ReportData)` возвращает полный `Request`:
-  версии из задания, ID всех существующих пар и безопасно отрендеренные
-  `short`/`expanded` каждой пары. Сырые снимки/evidence/исходники в запрос не входят.
-- `Validate(Request, payload)` строго проверяет весь `explanation_selections`,
-  включая лишние поля/содержимое после JSON, точный набор ID, дубли/пропуски
-  и принадлежность варианта паре; возвращает все `Selection` либо ошибку.
+Для локального Compose создайте project/backend/.env по .env.example,
+задайте GIGACHAT_CREDENTIALS без префикса Basic и GIGACHAT_ACCOUNT_ID.
+Файл окружения передаётся явно из корня:
 
-После реализации каталога его нужно передать в
-`app.RunWithExplanationCatalog(ctx, processor, catalog)` из штатного `app.Run`.
-Каталог формирует детерминированные findings/recommendations до этапа Explain;
-адаптер их не создаёт. Численный `Calculate`/`Replay` остаётся без обращений к AI.
+~~~sh
+docker compose --env-file project/backend/.env up -d --build analyzer
+~~~
+
+Для доверенного CA создайте игнорируемый docker-compose.override.yml
+(именно с дефисом после docker), указав путь внутри контейнера и read-only mount:
+
+~~~yaml
+services:
+  analyzer:
+    environment:
+      GIGACHAT_CA_FILE: /certs/gigachat-ca.pem
+    volumes:
+      - ./project/backend/certs/russian-trusted-root-ca.pem:/certs/gigachat-ca.pem:ro
+~~~
 
 Без findings используется `no_findings`; без настройки — `ai_not_configured`;
 без каталога, токена, свободного слота или при отказе — `ai_unavailable`;
@@ -201,7 +214,7 @@ go test -race ./internal/analyzer/adapter/out/gigachat ./internal/analyzer/appli
 
 Проверка межпроцессного слота использует изолированную тестовую БД и
 `REPOPULSE_TEST_DATABASE_URL` по разделу интеграционных проверок ниже.
-Реальный smoke требует #18536, серверных реквизитов и доверенных CA.
+Реальный smoke требует серверных реквизитов, доверенных CA и находок в отчёте.
 Протокол приёмки должен содержать report_id, сборку, фактическую модель,
 версии и `ai_catalog_selection`, а также отдельные отрицательные проверки.
 Чтение сохранённого отчёта, истории и F5 не запускает этот адаптер.
@@ -219,7 +232,8 @@ go test -race ./internal/analyzer/adapter/out/gigachat ./internal/analyzer/appli
 отсутствие дублей и лишних полей/JSON. Счётчик HTTPLLM составил ровно одну
 попытку. Это проверка транспорта реальной модели; каталог/валидатор #18536
 не использовался, отчёт не публиковался, report_id отсутствует.
-Сквозная приёмка штатного анализа остаётся зависимой от #18536.
+На момент той проверки сквозная приёмка штатного анализа оставалась зависимой от #18536;
+текущее подключение каталога описано выше.
 
 При проверке выявлены и исправлены два отказа: отсутствие доверенного CA
 в Alpine-контейнере и унаследованный ALPN h2 при HTTP/1-транспорте.
@@ -241,7 +255,7 @@ go test -race ./internal/analyzer/adapter/out/gigachat ./internal/analyzer/appli
 ## Расчёт Score и воспроизведение снимка
 
 Модуль `internal/analyzer/application/scoring` считает три метрики активности
-и категорию по конфигурации `rhs-mvp-1.1.0`, проверяет версии и повторяет расчёт
+и категорию по конфигурации из принятой версии анализа (`rhs-mvp-1.1.0` или `rhs-mvp-1.2.0`), проверяет версии и повторяет расчёт
 по сохранённому снимку. Данные подготовленного Git-сборщика принимает через
 `Engine.Activity`; готовые `MetricInput` — через `Engine.ActivityFromInputs`.
 [Входы, формулы, полнота, версии и подключение](../../docs/architecture/activity-scoring.md).
@@ -277,7 +291,7 @@ OSV или GitHub. Несовместимая версия конфигурац�
 | `PUBLIC_ORIGIN` | `http://localhost:3000` | API; точный Origin frontend для POST гостя, регистрации, входа, выхода, проверки URL и запуска анализа |
 | `COOKIE_SECURE` | `true` | API; в локальном HTTP Compose — false, для HTTPS — true |
 | `GITHUB_CHECK_TIMEOUT` | `25s` | API; бюджет GitHub-проверки, меньше HTTP_WRITE_TIMEOUT |
-| `GITHUB_TOKEN` | пусто | API; необязательный серверный токен GitHub, не логируется |
+| `GITHUB_TOKEN` | пусто | API и Analyzer. Токен разрешает читать данные GitHub, в том числе обязательность проверок на публичных PR через GraphQL. |
 | `AUTH_GRPC_ADDR` | `127.0.0.1:9090` | Auth; host:port gRPC-сервера |
 | `AUTH_DATABASE_URL` | — (обязательна) | Auth; строка подключения PostgreSQL, не логируется |
 | `AUTH_GUEST_SESSION_TTL` | `24h` | Auth; срок гостевой сессии, FR-27; меняется только для разработки |
@@ -296,7 +310,7 @@ OSV или GitHub. Несовместимая версия конфигурац�
 | `ANALYZER_DATABASE_TIMEOUT` | `5s` | Analyzer; срок открытия подключения |
 | `ANALYZER_POLL_INTERVAL` | `1s` | Пауза пустой очереди, максимум 1 минута |
 | `ANALYZER_TIMEOUT` | `320s` | Общий срок job, включая Git, обработку, объяснение и сохранение |
-| `ANALYZER_GIT_TIMEOUT` | `60s` | Вся фаза Git: сеть и локальное чтение дерева/истории; входит в общий срок job |
+| `ANALYZER_GIT_TIMEOUT` | `60s` | Общий срок операций Git вне отдельного сбора графа активности профиля `github-mvp-1.2.0` |
 | `ANALYZER_GIT_MAX_BYTES` | `104857600` | Прочитанные из сети Git-данные, байты |
 | `ANALYZER_GIT_MAX_PATHS` | `50000` | Пути дерева зафиксированной ревизии |
 | `ANALYZER_GIT_MAX_COMMITS` | `10000` | Уникальные коммиты из объявленных heads/tags и зафиксированной ревизии |
@@ -308,8 +322,9 @@ OSV или GitHub. Несовместимая версия конфигурац�
 В Bash: `HTTP_ADDR=127.0.0.1:9090 go run ./cmd/api`.
 
 Для API запуска нужны ANALYZER_DATABASE_URL, применённые миграции и
-ANALYZER_VERSIONS. В Bash JSON задаётся с внешними одинарными кавычками:
-`export ANALYZER_VERSIONS='{"schema":"mvp-contract-1.1.0","methodology":"rhs-mvp-1.1.0","scoring_config":"rhs-mvp-1.1.0","collector_profile":"github-mvp-1.1.0","secret_rules":"secrets-mvp-1.0.0","recommendation_catalog":"recommendations-mvp-1.0.0","explanation_schema":"catalog-selection-1.0.0","prompt":"catalog-selection-1.0.0"}'`.
+ANALYZER_VERSIONS. В профиле `github-mvp-1.2.0` граф активности имеет отдельные
+лимиты в 50 000 коммитов и 120 с внутри общего бюджета job. В Bash JSON задаётся с внешними одинарными кавычками:
+`export ANALYZER_VERSIONS='{"schema":"mvp-contract-1.1.0","methodology":"rhs-mvp-1.2.0","scoring_config":"rhs-mvp-1.2.4","collector_profile":"github-mvp-1.2.0","secret_rules":"secrets-mvp-1.0.0","recommendation_catalog":"recommendations-mvp-1.0.0","explanation_schema":"catalog-selection-1.0.0","prompt":"catalog-selection-1.0.0"}'`.
 Укажите версии фактически выбранных правил. API фиксирует их при принятии и
 не заменяет текущими при чтении. Docker Compose передаёт эти настройки API;
 вне Compose их задаёт разработчик, миграции применяются через Goose вручную.
@@ -484,7 +499,7 @@ JSON Schema и `.proto` разделены по сервисам в `contracts/`
 HTTP, нормализация реальных входов и история профиля подключаются отдельными задачами.
 
 - `CreateAccepted` сохраняет уже проверенный репозиторий, серверные UUID,
-  Owner из доверенного Auth VerifiedContext, момент оценки, окно 140 дней и версии.
+  Owner из доверенного Auth VerifiedContext, момент оценки, окно активности по принятой методике и версии.
   Повтор пары Owner/request_id возвращает прежний анализ; другой URL отклоняется.
   Это операция хранения принятого задания, а не полный HTTP CreateAnalysis:
   резервация отправки до GitHub и обработка переноса URL относятся к его оркестрации.
