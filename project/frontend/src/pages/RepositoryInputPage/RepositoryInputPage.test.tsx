@@ -104,7 +104,7 @@ describe('repository input and analysis launch', () => {
     expect(repositoryService.validateRepository).toHaveBeenCalledWith(raw, expect.any(AbortSignal));
     await waitFor(() => expect(repositoryService.createAnalysis).toHaveBeenCalledTimes(1));
     expect(repositoryService.createAnalysis).toHaveBeenCalledWith(
-      { request_id: expect.any(String), repository_url: raw },
+      { request_id: expect.any(String), repository_url: raw, expected_github_id: '1' },
       expect.any(AbortSignal),
     );
     await waitFor(() =>

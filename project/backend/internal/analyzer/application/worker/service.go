@@ -162,7 +162,7 @@ func (s *Service) execute(ctx context.Context, a domain.Analysis) (err error) {
 	}()
 	// Git acquisition and processing share the core deadline. External source
 	// deadlines can end earlier and still leave time for assembling a report.
-	coreUntil := minTime(a.StartedAt.Add(domain.CoreTimeLimit), *a.DeadlineAt)
+	coreUntil := minTime(a.StartedAt.Add(domain.CoreTimeLimit), a.DeadlineAt.Add(-min(time.Second, s.budget/10)))
 	processCtx, processCancel := context.WithDeadline(ctx, coreUntil)
 	defer processCancel()
 	git, openErr := s.git.OpenForAnalysis(processCtx, a)
@@ -175,7 +175,7 @@ func (s *Service) execute(ctx context.Context, a domain.Analysis) (err error) {
 		}
 		code := "GIT_OPEN_UNAVAILABLE"
 		var failure sourceError
-		if errors.As(openErr, &failure) && domain.IsGitLimit(failure.ReasonCode()) {
+		if errors.As(openErr, &failure) && (domain.IsGitLimit(failure.ReasonCode()) || failure.ReasonCode() == domain.FailureRepositoryUnavailable) {
 			code = failure.ReasonCode()
 		}
 		if s.processor == nil {
@@ -217,20 +217,21 @@ func (s *Service) execute(ctx context.Context, a domain.Analysis) (err error) {
 		return nil
 	}
 	result, err := s.processor.Process(processCtx, a, git, advance)
-	if errors.Is(processCtx.Err(), context.DeadlineExceeded) {
-		return &jobError{"BUDGET_EXCEEDED"}
+	deadlineReached := errors.Is(processCtx.Err(), context.DeadlineExceeded)
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-	if err != nil {
-		return err
-	}
-	if err = processCtx.Err(); err != nil {
+	if err != nil && (!deadlineReached || !errors.Is(err, context.DeadlineExceeded)) {
 		return err
 	}
 	processCancel()
 	if !useful(result) {
+		if deadlineReached {
+			return &jobError{"BUDGET_EXCEEDED"}
+		}
 		// Only recognized limits can select a specialized FR-05 message.
 		for _, source := range git.Data().Sources {
-			if source.Source == "git" && source.Status != "complete" && source.Reason != nil && domain.IsGitLimit(source.Reason.Code) {
+			if source.Source == "git" && source.Status != "complete" && source.Reason != nil && (domain.IsGitLimit(source.Reason.Code) || source.Reason.Code == domain.FailureRepositoryUnavailable) {
 				return &jobError{source.Reason.Code}
 			}
 		}
@@ -320,6 +321,9 @@ func useful(output Output) bool {
 		return true
 	}
 	for _, input := range output.Snapshot.Inputs {
+		if input.Status == "not_applicable" && input.Reason != nil {
+			return true
+		}
 		if len(input.Evidence) > 0 && (input.Status == "complete" || input.Status == "partial") {
 			return true
 		}

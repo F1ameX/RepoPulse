@@ -224,7 +224,7 @@ func TestTimeoutAndNetworkFailure(t *testing.T) {
 				want = explanation.ErrTimeout
 				<-entered
 			}
-			if !errors.Is(err, want) || result.Model != nil || auth.Load() != 1 || domain.HTTPAttemptsRemaining(ctx, domain.HTTPLLM) != 0 {
+			if !errors.Is(err, want) || result.Model == nil || *result.Model != DefaultModel || auth.Load() != 1 || domain.HTTPAttemptsRemaining(ctx, domain.HTTPLLM) != 0 {
 				t.Fatalf("err=%v", err)
 			}
 		})

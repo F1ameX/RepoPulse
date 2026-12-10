@@ -115,7 +115,7 @@ func TestActivityFromGitShowsObservedValuesForRecentWindow(t *testing.T) {
 	}
 }
 
-func TestActivityScoresOnlyProvenBounds(t *testing.T) {
+func TestPartialActivityDoesNotScoreFrequencyOrRecency(t *testing.T) {
 	e := engine(t)
 	for _, tc := range []struct {
 		name       string
@@ -124,9 +124,9 @@ func TestActivityScoresOnlyProvenBounds(t *testing.T) {
 		age        time.Duration
 		wantScored int
 	}{
-		{"both bounds", CertainActivityScoringVersion, 129, 24*time.Hour - time.Second, 2},
-		{"one commit below saturation", CertainActivityScoringVersion, 128, time.Hour, 1},
-		{"one full day", CertainActivityScoringVersion, 129, 24 * time.Hour, 1},
+		{"both bounds", CertainActivityScoringVersion, 129, 24*time.Hour - time.Second, 0},
+		{"one commit below saturation", CertainActivityScoringVersion, 128, time.Hour, 0},
+		{"one full day", CertainActivityScoringVersion, 129, 24 * time.Hour, 0},
 		{"neither bound", CertainActivityScoringVersion, 128, 24 * time.Hour, 0},
 		{"previous scoring config", domain.Activity90Methodology, 129, time.Hour, 0},
 	} {
@@ -153,15 +153,8 @@ func TestActivityScoresOnlyProvenBounds(t *testing.T) {
 					t.Fatalf("incorrect source coverage: %+v", metric)
 				}
 			}
-			if tc.version == CertainActivityScoringVersion && tc.commits >= 129 {
-				closeNumber(t, frequency.NormalizedScore, 100)
-			} else if frequency.NormalizedScore != nil {
-				t.Fatal("frequency below the ceiling or from the previous config received a score")
-			}
-			if tc.version == CertainActivityScoringVersion && tc.age < 24*time.Hour {
-				closeNumber(t, recency.NormalizedScore, 100)
-			} else if recency.NormalizedScore != nil {
-				t.Fatal("recency without a proven age of zero received a score")
+			if frequency.NormalizedScore != nil || recency.NormalizedScore != nil {
+				t.Fatal("incomplete history received a frequency or recency score")
 			}
 			closeNumber(t, rawNumber(t, trend.Input), 0)
 			if trend.NormalizedScore != nil {
@@ -194,7 +187,7 @@ func TestPartialTrendPublishesScoreForSampleOnly(t *testing.T) {
 	}
 	trend := partial.Metrics[2]
 	if trend.NormalizedScore != nil || trend.SampleScore == nil || trend.Input.Status != "partial" ||
-		partial.Coverage.Calculated != 2 || partial.Score == nil || *partial.Score != 100 {
+		partial.Coverage.Calculated != 0 || partial.Score != nil {
 		t.Fatalf("sample score affected the confirmed result: %+v", partial)
 	}
 	data.History.Status, data.History.Reason = "complete", nil

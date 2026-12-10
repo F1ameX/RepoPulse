@@ -41,6 +41,8 @@ HTTP публикует только модели, на которые ссыл�
 | `CreateAnalysisRequest.request_id` | `string (uuid)` | `string` #1 | да / нет | Стабильный ID пользовательской отправки; повтор после потери ответа сохраняет его. | analyzer.submissions.request_id |
 | `CreateAnalysisRequest.repository_url` | `string` | `string` #2 | да / нет | Сервер независимо валидирует URL; клиент не задаёт владельца. | analyzer.submissions (вход запроса) → repository_url |
 
+| `CreateAnalysisRequest.expected_github_id` | `string` | `optional string` #3 | нет / нет | GitHub ID из предварительной проверки; смена репозитория даёт 409 REPOSITORY_CHANGED. | analyzer.submissions.expected_github_id |
+
 ## CreateAnalysisResponse
 
 202 accepted / 200 reused. Replay проверяется до новых обращений к изменяемым источникам; другой URL с тем же request_id → 409.

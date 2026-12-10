@@ -24,6 +24,7 @@ export function analysisFailure(code: string | null, message?: string): string {
   const messages: Record<string, string> = {
     REPOSITORY_NOT_FOUND_OR_PRIVATE: 'Репозиторий стал недоступен для анализа',
     REPORT_SAVE_FAILED: 'Не удалось сохранить результат анализа',
+    REPOSITORY_UNAVAILABLE_AFTER_ACCEPTANCE: 'Репозиторий стал недоступен после запуска анализа',
     BUDGET_EXCEEDED: 'Превышено время анализа',
     GIT_TIME_LIMIT: 'Превышено время анализа',
     GIT_SIZE_LIMIT: 'Репозиторий превышает ограничения анализа',

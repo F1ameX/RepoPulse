@@ -58,12 +58,13 @@ type Recommendation struct {
 }
 
 type Explanation struct {
-	Mode           string  `json:"mode"`
-	FallbackReason *string `json:"fallback_reason"`
-	Model          *string `json:"model"`
-	CatalogVersion string  `json:"catalog_version"`
-	SchemaVersion  string  `json:"schema_version"`
-	PromptVersion  string  `json:"prompt_version"`
+	ParametersFingerprint string  `json:"-"`
+	Mode                  string  `json:"mode"`
+	FallbackReason        *string `json:"fallback_reason"`
+	Model                 *string `json:"model"`
+	CatalogVersion        string  `json:"catalog_version"`
+	SchemaVersion         string  `json:"schema_version"`
+	PromptVersion         string  `json:"prompt_version"`
 }
 
 // ReportData contains the computed result, without client-controlled metadata.

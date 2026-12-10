@@ -6,11 +6,19 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/gigachat"
+	gitreader "github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/git"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/github"
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/osv"
 	analyzerrepo "github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/adapter/out/repository"
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/activity"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/analysis"
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/ci"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/repository"
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/scoring"
+	models "github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 	httpapi "github.com/F1ameX/RepoPulse/project/backend/internal/api/adapter/in/http"
 	authclient "github.com/F1ameX/RepoPulse/project/backend/internal/api/adapter/out/auth"
 	reportclient "github.com/F1ameX/RepoPulse/project/backend/internal/api/adapter/out/report"
@@ -55,7 +63,19 @@ func newAPIHandler(ctx context.Context, cfg Config, settings AnalysisConfig, ses
 		return nil, nil, errors.New("invalid Report service target")
 	}
 	reports := reportclient.NewClient(reportConn, cfg.ReportRequestTimeout)
-	scenarios := analysis.NewServiceWithReuse(analyzerrepo.NewPostgres(pool), client, reports, settings.Versions, cfg.GitHubCheckTimeout)
+	store := analyzerrepo.NewPostgres(pool)
+	var source analysis.Source = client
+	engine, engineErr := scoring.Default()
+	reader, gitErr := gitreader.NewReader("", gitreader.DefaultLimits())
+	if engineErr == nil && gitErr == nil {
+		params := gigachat.Config{Model: os.Getenv("GIGACHAT_MODEL"), Endpoint: os.Getenv("GIGACHAT_ENDPOINT"),
+			Scope: os.Getenv("GIGACHAT_SCOPE"), OAuthEndpoint: os.Getenv("GIGACHAT_OAUTH_ENDPOINT")}
+		account := os.Getenv("GIGACHAT_ACCOUNT_ID")
+		source = analysis.CollectedFreshness{Source: client, Candidates: store, Git: reader,
+			Processor:  activity.NewProcessorWithSources(engine, ci.Collector{Reader: client}, osv.NewClient(nil)),
+			Parameters: func(v models.Versions) string { return gigachat.ConfigurationFingerprint(params, account, v) }}
+	}
+	scenarios := analysis.NewServiceWithReuse(store, source, reports, settings.Versions, cfg.GitHubCheckTimeout)
 	handler := httpapi.NewHandler(repository.NewValidator(client, cfg.GitHubCheckTimeout), sessions, httpapi.Options{
 		Sessions: sessions, CookieSecure: cfg.CookieSecure, PublicOrigin: cfg.PublicOrigin, Analyses: scenarios,
 		Reports: reports,

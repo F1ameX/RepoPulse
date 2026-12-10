@@ -36,6 +36,7 @@ export type ApiErrorCode =
   | 'REPOSITORY_CHECK_FAILED'
   | 'SUBMISSION_CHANGED'
   | 'SUBMISSION_PENDING'
+  | 'REPOSITORY_CHANGED'
   | 'SESSION_REQUIRED'
   | 'AUTH_UNAVAILABLE'
   | 'SESSION_EXPIRED'
@@ -48,6 +49,7 @@ export type ApiErrorCode =
   | 'UPSTREAM_RATE_LIMITED'
   | 'UPSTREAM_TIMEOUT'
   | 'BUDGET_EXCEEDED'
+  | 'REPOSITORY_UNAVAILABLE_AFTER_ACCEPTANCE'
   | 'GIT_TIME_LIMIT'
   | 'GIT_SIZE_LIMIT'
   | 'ANALYSIS_FAILED'
@@ -164,6 +166,7 @@ export interface Evidence {
   dependency: Dependency | null;
   vulnerability_id: string | null;
   secret_match_type: string | null;
+  vulnerability_severity?: VulnerabilitySeverity | null;
 }
 
 export interface ExcludedCount {
@@ -197,6 +200,7 @@ export interface ValidatedRepository {
 }
 
 export interface CreateAnalysisRequest {
+  expected_github_id?: string;
   request_id: string;
   repository_url: string;
 }
@@ -290,9 +294,9 @@ export interface Report {
   analysis_id: string;
   snapshot_id: string;
   repository: Repository;
-  assessment_at: string;
-  window: Window;
-  completed_at: string;
+  assessment_at: string | null;
+  window: Window | null;
+  completed_at: string | null;
   versions: Versions;
   overall_score: number | null;
   overall_reason: Reason | null;
@@ -301,8 +305,8 @@ export interface Report {
   categories: Category[];
   sources: SourceState[];
   dependencies: Dependency[];
-  findings: Finding[];
-  recommendations: Recommendation[];
+  findings: Finding[] | null;
+  recommendations: Recommendation[] | null;
   explanation: Explanation;
 }
 

@@ -130,6 +130,7 @@ message Evidence {
   Dependency dependency = 10;
   optional string vulnerability_id = 11;
   optional string secret_match_type = 12;
+  optional string vulnerability_severity = 13;
 }
 
 message MetricInput {

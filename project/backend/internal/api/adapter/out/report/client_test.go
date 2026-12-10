@@ -162,8 +162,7 @@ func TestReadLegacyReportReturnsDescriptionsAndNumericValues(t *testing.T) {
 		t.Fatalf("custom description changed: %q", decoded.Findings[1].Description)
 	}
 	rate := decoded.Categories[4].Metrics[1]
-	if rate.Input.Status != "partial" || rate.NormalizedScore != nil || rate.SampleScore == nil ||
-		*rate.SampleScore != (float64(*actions.Input.Sample.Numerator)/float64(*actions.Input.Sample.Denominator))*100 ||
+	if rate.Input.Status != "partial" || rate.NormalizedScore != nil || rate.SampleScore != nil || rate.Input.RawValue != actions.Input.RawValue ||
 		rate.Input.Reason.Message != "Удалось получить часть запусков GitHub Actions" {
 		t.Fatalf("saved CI report lost its sample or reason: %+v", rate)
 	}
@@ -194,5 +193,27 @@ func TestReadLegacyReportReturnsDescriptionsAndNumericValues(t *testing.T) {
 		if err != nil || string(body) != tc.want {
 			t.Fatalf("JSON numeric value = %s, %v, want %s", body, err, tc.want)
 		}
+	}
+}
+
+func TestReadLegacyReportPreservesMissingDatesAndListPresence(t *testing.T) {
+	r := savedReport{ownerID: "00000000-0000-4000-8000-000000000005"}
+	body, err := os.ReadFile("../../../../../../../contracts/examples/report-zero.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(body, &r.Report); err != nil {
+		t.Fatal(err)
+	}
+	r.AssessmentAt, r.CompletedAt = time.Time{}, time.Time{}
+	r.Findings = nil
+	r.Recommendations = []models.Recommendation{}
+	client, _ := startReportClient(t, reportapp.NewService(r))
+	decoded, err := client.GetReport(t.Context(), models.VerifiedContext{
+		GuestSessionID: &r.ownerID, GuestExpiresAt: new(time.Now().Add(time.Hour)),
+	}, r.ID)
+	if err != nil || !decoded.AssessmentAt.IsZero() || !decoded.CompletedAt.IsZero() ||
+		decoded.Findings != nil || decoded.Recommendations == nil || len(decoded.Recommendations) != 0 {
+		t.Fatalf("read fabricated values or discarded the report: %v", err)
 	}
 }

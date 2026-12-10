@@ -53,7 +53,7 @@ func (e *Engine) PrepareVulnerabilityRisk(data *domain.SnapshotData) {
 		evidence := domain.Evidence{
 			ID: fmt.Sprintf("osv:%d", i+1), Source: "osv", Kind: "advisory",
 			Description: "Известная уязвимость прямой зависимости",
-			Path:        &dep.ManifestPath, URL: v.EvidenceURL, Dependency: &dep, VulnerabilityID: &v.ID,
+			Path:        &dep.ManifestPath, URL: v.EvidenceURL, Dependency: &dep, VulnerabilityID: &v.ID, VulnerabilitySeverity: v.Severity,
 		}
 		input.Evidence = append(input.Evidence, evidence)
 		if v.Severity == nil || params.SeverityWeights[*v.Severity] == 0 {

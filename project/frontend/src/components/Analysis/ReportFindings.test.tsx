@@ -8,14 +8,16 @@ import { ReportFindings } from './ReportFindings';
 
 afterEach(cleanup);
 
-function report(): Report {
+type CompleteListsReport = Report & { findings: Finding[]; recommendations: Recommendation[] };
+
+function report(): CompleteListsReport {
   return controlReport('report-zero');
 }
 
-function controlReport(name: string): Report {
+function controlReport(name: string): CompleteListsReport {
   return JSON.parse(
     readFileSync(resolve('../../contracts/examples', `${name}.json`), 'utf8'),
-  ) as Report;
+  ) as CompleteListsReport;
 }
 
 it.each(['report-zero', 'report-partial'])(

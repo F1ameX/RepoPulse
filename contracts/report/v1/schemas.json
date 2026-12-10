@@ -495,18 +495,21 @@
           "description": "Идентичность GitHub-репозитория и зафиксированная ревизия; структура Repository."
         },
         "assessment_at": {
-          "type": "string",
+          "type": ["string", "null"],
           "description": "Зафиксированный момент оценки t в UTC; не обновляется при чтении результата.",
           "format": "date-time",
           "x-storage": "report.reports.payload → assessment_at"
         },
         "window": {
-          "$ref": "../../common/v1/schemas.json#/$defs/Window",
+          "anyOf": [
+            {"$ref": "../../common/v1/schemas.json#/$defs/Window"},
+            {"type": "null"}
+          ],
           "x-storage": "report.reports.payload → window",
           "description": "Точные границы окна активности по версии методики."
         },
         "completed_at": {
-          "type": "string",
+          "type": ["string", "null"],
           "description": "Момент окончательного сохранения отчёта в UTC.",
           "format": "date-time",
           "x-storage": "report.reports.completed_at"
@@ -576,7 +579,7 @@
           "x-storage": "report.reports.payload → dependencies"
         },
         "findings": {
-          "type": "array",
+          "type": ["array", "null"],
           "items": {
             "$ref": "schemas.json#/$defs/Finding"
           },
@@ -585,7 +588,7 @@
           "x-storage": "report.reports.payload → findings"
         },
         "recommendations": {
-          "type": "array",
+          "type": ["array", "null"],
           "items": {
             "$ref": "schemas.json#/$defs/Recommendation"
           },

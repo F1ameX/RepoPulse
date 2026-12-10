@@ -17,9 +17,15 @@ func toReport(v models.Report) *wire.Report {
 	r.AnalysisId = v.AnalysisID
 	r.SnapshotId = v.SnapshotID
 	r.Repository = toRepositoryMetadata(v.Repository)
-	r.AssessmentAt = timestamppb.New(v.AssessmentAt)
-	r.Window = toWindow(v.Window)
-	r.CompletedAt = timestamppb.New(v.CompletedAt)
+	if !v.AssessmentAt.IsZero() {
+		r.AssessmentAt = timestamppb.New(v.AssessmentAt)
+	}
+	if !v.Window.From.IsZero() && !v.Window.Until.IsZero() {
+		r.Window = toWindow(v.Window)
+	}
+	if !v.CompletedAt.IsZero() {
+		r.CompletedAt = timestamppb.New(v.CompletedAt)
+	}
 	r.Versions = toVersions(v.Versions)
 	r.Sources = []*common.SourceState{}
 	for _, item := range v.Sources {
@@ -39,10 +45,12 @@ func toReport(v models.Report) *wire.Report {
 	for _, item := range v.Categories {
 		r.Categories = append(r.Categories, toCategory(item))
 	}
+	r.FindingsUnavailable = v.Findings == nil
 	r.Findings = []*wire.Finding{}
 	for _, item := range v.Findings {
 		r.Findings = append(r.Findings, toFinding(item))
 	}
+	r.RecommendationsUnavailable = v.Recommendations == nil
 	r.Recommendations = []*wire.Recommendation{}
 	for _, item := range v.Recommendations {
 		r.Recommendations = append(r.Recommendations, toRecommendation(item))
@@ -252,6 +260,7 @@ func toEvidence(v models.Evidence) *common.Evidence {
 	}
 	r.VulnerabilityId = v.VulnerabilityID
 	r.SecretMatchType = v.SecretMatchType
+	r.VulnerabilitySeverity = v.VulnerabilitySeverity
 	return r
 }
 

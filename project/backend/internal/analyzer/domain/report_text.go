@@ -150,6 +150,9 @@ func userFacingReason(reason *Reason, scope string, sample Sample) *Reason {
 	if reason == nil {
 		return nil
 	}
+	if scope == "secret_history" {
+		return SecretScanReason(reason.Code)
+	}
 	if (scope == ActionsScope || scope == BranchRulesScope) && reason.Code == GitHubCIRequestLimitCode {
 		return GitHubCIReasonForSample(scope, reason.Code, sample)
 	}
@@ -207,15 +210,10 @@ func (r *Report) RefreshPresentation() {
 			metric := &category.Metrics[j]
 			scope := ""
 			switch metric.Input.ID {
+			case "SEC_SECRETS":
+				scope = "secret_history"
 			case "CI_SUCCESS_RATE":
 				scope = ActionsScope
-				if metric.Input.Status == "partial" && metric.NormalizedScore == nil && metric.SampleScore == nil {
-					if ratio, ok := metric.Input.Sample.CIRunSuccessRatio(); ok {
-						metric.Input.RawValue = Scalar{value: strconv.FormatFloat(ratio, 'g', -1, 64)}
-						metric.SampleScore = new(ratio * 100)
-						metric.Explanation = CISampleExplanation
-					}
-				}
 			case "CI_REQUIRED_CHECKS":
 				scope = BranchRulesScope
 			}

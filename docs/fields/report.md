@@ -107,9 +107,9 @@ HTTP публикует только модели, на которые ссыл�
 | `Report.analysis_id` | `string (uuid)` | `string` #2 | да / нет | UUID анализа; используется для чтения статуса и связи со снимком и отчётом. | report.reports.analysis_id |
 | `Report.snapshot_id` | `string (uuid)` | `string` #3 | да / нет | UUID сохранённого снимка входных данных анализа. | report.reports.snapshot_id |
 | `Report.repository` | `Repository` | `repopulse.common.v1.Repository` #4 | да / нет | Идентичность GitHub-репозитория и зафиксированная ревизия; структура Repository. | report.reports.payload → repository |
-| `Report.assessment_at` | `string (date-time)` | `google.protobuf.Timestamp` #5 | да / нет | Зафиксированный момент оценки t в UTC; не обновляется при чтении результата. | report.reports.payload → assessment_at |
-| `Report.window` | `Window` | `repopulse.common.v1.Window` #6 | да / нет | Точные границы окна активности по версии методики. | report.reports.payload → window |
-| `Report.completed_at` | `string (date-time)` | `google.protobuf.Timestamp` #7 | да / нет | Момент окончательного сохранения отчёта в UTC. | report.reports.completed_at |
+| `Report.assessment_at` | `string (date-time) / null` | `google.protobuf.Timestamp` #5 | да / да | Зафиксированный момент оценки t в UTC; не обновляется при чтении результата. | report.reports.payload → assessment_at |
+| `Report.window` | `Window / null` | `repopulse.common.v1.Window` #6 | да / да | Точные границы окна активности по версии методики. | report.reports.payload → window |
+| `Report.completed_at` | `string (date-time) / null` | `google.protobuf.Timestamp` #7 | да / да | Момент окончательного сохранения отчёта в UTC. | report.reports.completed_at |
 | `Report.versions` | `Versions` | `repopulse.common.v1.Versions` #8 | да / нет | Версии схемы, методики, профилей, правил и параметров объяснения для воспроизводимости. | report.reports.payload → versions |
 | `Report.overall_score` | `number / null` | `optional double` #9 | да / да | Итоговый Repo Health Score 0..100; null при невозможности расчёта. Ноль является оценкой. | report.reports.payload → overall_score |
 | `Report.overall_reason` | `Reason / null` | `repopulse.common.v1.Reason` #10 | да / да | Причина отсутствия итоговой оценки; null при наличии числового результата. | report.reports.payload → overall_reason |
@@ -118,8 +118,8 @@ HTTP публикует только модели, на которые ссыл�
 | `Report.categories` | `array<Category>` | `repeated Category` #13 | да / нет | Все пять категорий: activity, documentation, testing, security, ci_cd в установленном порядке. | report.reports.payload → categories |
 | `Report.sources` | `array<SourceState>` | `repeated repopulse.common.v1.SourceState` #14 | да / нет | Состояния источников, время получения, объём выборки, причины ограничений и отпечатки. | report.reports.payload → sources |
 | `Report.dependencies` | `array<Dependency>` | `repeated repopulse.common.v1.Dependency` #15 | да / нет | Прямые зависимости npm/Maven/Go; дедупликация по ecosystem/package/version, общий лимит 20. | report.reports.payload → dependencies |
-| `Report.findings` | `array<Finding>` | `repeated Finding` #16 | да / нет | Детерминированные находки по метрикам; идентификаторы уникальны внутри отчёта. | report.reports.payload → findings |
-| `Report.recommendations` | `array<Recommendation>` | `repeated Recommendation` #17 | да / нет | Действия из каталога, связанные с находками; AI не добавляет новых действий. | report.reports.payload → recommendations |
+| `Report.findings` | `array<Finding> / null` | `repeated Finding` #16, `findings_unavailable` #19 | да / да | Детерминированные находки по метрикам; идентификаторы уникальны внутри отчёта. | report.reports.payload → findings |
+| `Report.recommendations` | `array<Recommendation> / null` | `repeated Recommendation` #17, `recommendations_unavailable` #20 | да / да | Действия из каталога, связанные с находками; AI не добавляет новых действий. | report.reports.payload → recommendations |
 | `Report.explanation` | `Explanation` | `Explanation` #18 | да / нет | Сохранённый режим выбора текста, версии, модель и причина fallback. | report.reports.payload → explanation |
 
 ## ReportSummary

@@ -81,6 +81,9 @@ func (p *Processor) Explain(ctx context.Context, a domain.Analysis, output worke
 	output.Report.Explanation = domain.Explanation{Mode: "deterministic_fallback",
 		CatalogVersion: a.Versions.RecommendationCatalog, SchemaVersion: a.Versions.ExplanationSchema,
 		PromptVersion: a.Versions.Prompt}
+	if provider, ok := p.provider.(interface{ FreshnessFingerprint(domain.Versions) string }); ok {
+		output.Report.Explanation.ParametersFingerprint = provider.FreshnessFingerprint(a.Versions)
+	}
 	fallback := func(reason string) (worker.Output, error) {
 		output.Report.Explanation.FallbackReason = &reason
 		return output, nil

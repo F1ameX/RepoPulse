@@ -270,7 +270,6 @@ func (e *Engine) normalizeActivity(at time.Time, window domain.Window, input dom
 	trendSampleEnabled := version == TrendSampleScoringVersion || version == domain.CIRequiredProofScoringVersion ||
 		version == domain.CIBranchProtectionScoringVersion
 	sampleTrend := input.ID == "ACT_TREND" && input.Status == "partial" && trendSampleEnabled
-	scoreBounds := input.Status == "partial" && (version == CertainActivityScoringVersion || trendSampleEnabled)
 	switch input.ID {
 	case "ACT_COMMIT_FREQ":
 		multiplier, denominator := e.frequencyRatio()
@@ -278,17 +277,10 @@ func (e *Engine) normalizeActivity(at time.Time, window domain.Window, input dom
 			*value != float64(*input.Sample.Numerator)*float64(multiplier)/float64(denominator) {
 			return nil, invalid("frequency sample/raw_value mismatch")
 		}
-		if scoreBounds && input.Sample.Collected != nil && *input.Sample.Collected == *input.Sample.Numerator &&
-			*value >= *spec.Parameters.Max {
-			return pointer(100.0), nil
-		}
 		result = 100 * math.Min(1, math.Log1p(*value)/math.Log1p(*spec.Parameters.Max))
 	case "ACT_DAYS_SINCE_LAST":
 		if input.ObservedAt == nil || *value != math.Floor(at.Sub(*input.ObservedAt).Hours()/24) {
 			return nil, invalid("age/observed_at mismatch")
-		}
-		if scoreBounds && *value == 0 {
-			return pointer(100.0), nil
 		}
 		result = 100 * math.Exp(-*value / *spec.Parameters.K)
 	case "ACT_TREND":

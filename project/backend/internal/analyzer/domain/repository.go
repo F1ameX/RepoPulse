@@ -22,6 +22,7 @@ var (
 	ErrInvalidURL            = &Error{"INVALID_REPOSITORY_URL", "Укажите ссылку вида https://github.com/owner/repository"}
 	ErrUnsupportedPlatform   = &Error{"UNSUPPORTED_PLATFORM", "Поддерживаются только репозитории GitHub"}
 	ErrRepositoryUnavailable = &Error{"REPOSITORY_NOT_FOUND_OR_PRIVATE", "Публичный репозиторий недоступен"}
+	ErrRepositoryChanged     = &Error{"REPOSITORY_CHANGED", "По этому адресу теперь находится другой репозиторий. Проверьте ссылку и запустите анализ заново"}
 	ErrRepositoryCheck       = &Error{"REPOSITORY_CHECK_FAILED", "Не удалось проверить доступность репозитория. Повторите попытку позже"}
 	ErrUpstreamRateLimited   = &Error{"UPSTREAM_RATE_LIMITED", "Не удалось проверить доступность репозитория. Повторите попытку позже"}
 	ErrUpstreamTimeout       = &Error{"UPSTREAM_TIMEOUT", "Не удалось проверить доступность репозитория. Повторите попытку позже"}
@@ -89,3 +90,7 @@ type ValidatedRepository struct {
 	Repository Repository
 	MovedFrom  *string
 }
+
+var githubRepositoryID = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
+
+func ValidGitHubRepositoryID(id string) bool { return githubRepositoryID.MatchString(id) }

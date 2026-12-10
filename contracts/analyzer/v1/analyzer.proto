@@ -16,6 +16,7 @@ message ValidatedRepository {
 message CreateAnalysisRequest {
   string request_id = 1;
   string repository_url = 2;
+  optional string expected_github_id = 3;
 }
 
 message CreateAnalysisResponse {

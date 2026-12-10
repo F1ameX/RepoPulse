@@ -17,7 +17,7 @@ const CHECK_FAILED = 'Не удалось проверить доступнос�
 
 export function useRepositoryValidation(options?: {
   initialUrl?: string;
-  onValidated?: (url: string) => void;
+  onValidated?: (url: string, githubId: string) => void;
 }) {
   const [url, setUrlState] = useState(options?.initialUrl ?? '');
   const [state, setState] = useState<ValidationState>({ kind: 'idle' });
@@ -66,7 +66,7 @@ export function useRepositoryValidation(options?: {
           ? validated.repository.owner + '/' + validated.repository.name
           : null,
       });
-      options?.onValidated?.(url);
+      options?.onValidated?.(url, validated.repository.github_id);
     } catch (err) {
       if (controller.signal.aborted) return;
       if (err instanceof ApiError && Object.hasOwn(URL_MESSAGES, err.code)) {

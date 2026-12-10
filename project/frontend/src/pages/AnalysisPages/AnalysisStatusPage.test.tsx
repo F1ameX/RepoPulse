@@ -7,7 +7,6 @@ import type { AnalysisStatus, Report } from '@/types';
 import AnalysisStatusPage from './AnalysisStatusPage';
 import RepositoryInputPage from '../RepositoryInputPage/RepositoryInputPage';
 
-
 const A1 = '6f4a2b18-7c93-4e51-9d20-83a6c0b145ef';
 const R1 = 'a1b2c3d4-1111-2222-3333-444444444444';
 const guest = { kind: 'guest' as const, login: null, expires_at: '2099-01-01T00:00:00Z' };
@@ -241,6 +240,7 @@ it('failed starts a new analysis only after clicking retry', async () => {
   expect(repositoryService.createAnalysis).toHaveBeenCalledWith(
     {
       repository_url: base.repository.canonical_url,
+      expected_github_id: base.repository.github_id,
       request_id: expect.any(String),
     },
     expect.any(AbortSignal),

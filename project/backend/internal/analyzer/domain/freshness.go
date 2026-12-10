@@ -154,15 +154,22 @@ func DeterministicExplanationFingerprint(v Versions) string {
 func (r Result) SavedFreshnessIdentity() ([]byte, string, bool) {
 	s := r.Snapshot
 	e := r.Report.Explanation
-	// This runtime currently has a deterministic catalog path. AI output
-	// cannot establish the configuration used to request the explanation.
-	if e.Mode != "deterministic_fallback" || e.Model != nil || e.FallbackReason == nil || *e.FallbackReason != "no_findings" && *e.FallbackReason != "ai_not_configured" {
+	fingerprint := e.ParametersFingerprint
+	switch {
+	case e.Mode == "ai_catalog_selection" && e.Model != nil && validFingerprint(fingerprint):
+		// The attempted provider configuration, not just its returned model ID.
+	case e.Mode == "deterministic_fallback" && e.Model == nil && e.FallbackReason != nil &&
+		(*e.FallbackReason == "no_findings" || *e.FallbackReason == "ai_not_configured"):
+		if fingerprint == "" {
+			fingerprint = DeterministicExplanationFingerprint(s.Versions)
+		}
+	default:
 		return nil, "", false
 	}
 	key := FreshnessKey{
 		Owner: s.Owner, Repository: s.Repository, AssessmentAt: s.AssessmentAt, Window: s.Window,
 		Refs: s.Refs, Sources: s.Sources, Versions: s.Versions,
-		ExplanationParametersFingerprint: DeterministicExplanationFingerprint(s.Versions),
+		ExplanationParametersFingerprint: fingerprint,
 	}
 	return key.identity()
 }

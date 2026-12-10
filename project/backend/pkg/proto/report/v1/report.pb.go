@@ -608,27 +608,29 @@ func (x *Explanation) GetPromptVersion() string {
 }
 
 type Report struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	ReportId        string                 `protobuf:"bytes,1,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
-	AnalysisId      string                 `protobuf:"bytes,2,opt,name=analysis_id,json=analysisId,proto3" json:"analysis_id,omitempty"`
-	SnapshotId      string                 `protobuf:"bytes,3,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
-	Repository      *v1.Repository         `protobuf:"bytes,4,opt,name=repository,proto3" json:"repository,omitempty"`
-	AssessmentAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=assessment_at,json=assessmentAt,proto3" json:"assessment_at,omitempty"`
-	Window          *v1.Window             `protobuf:"bytes,6,opt,name=window,proto3" json:"window,omitempty"`
-	CompletedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
-	Versions        *v1.Versions           `protobuf:"bytes,8,opt,name=versions,proto3" json:"versions,omitempty"`
-	OverallScore    *float64               `protobuf:"fixed64,9,opt,name=overall_score,json=overallScore,proto3,oneof" json:"overall_score,omitempty"`
-	OverallReason   *v1.Reason             `protobuf:"bytes,10,opt,name=overall_reason,json=overallReason,proto3" json:"overall_reason,omitempty"`
-	Summary         string                 `protobuf:"bytes,11,opt,name=summary,proto3" json:"summary,omitempty"`
-	Coverage        *Coverage              `protobuf:"bytes,12,opt,name=coverage,proto3" json:"coverage,omitempty"`
-	Categories      []*Category            `protobuf:"bytes,13,rep,name=categories,proto3" json:"categories,omitempty"`
-	Sources         []*v1.SourceState      `protobuf:"bytes,14,rep,name=sources,proto3" json:"sources,omitempty"`
-	Dependencies    []*v1.Dependency       `protobuf:"bytes,15,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
-	Findings        []*Finding             `protobuf:"bytes,16,rep,name=findings,proto3" json:"findings,omitempty"`
-	Recommendations []*Recommendation      `protobuf:"bytes,17,rep,name=recommendations,proto3" json:"recommendations,omitempty"`
-	Explanation     *Explanation           `protobuf:"bytes,18,opt,name=explanation,proto3" json:"explanation,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"open.v1"`
+	ReportId                   string                 `protobuf:"bytes,1,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
+	AnalysisId                 string                 `protobuf:"bytes,2,opt,name=analysis_id,json=analysisId,proto3" json:"analysis_id,omitempty"`
+	SnapshotId                 string                 `protobuf:"bytes,3,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	Repository                 *v1.Repository         `protobuf:"bytes,4,opt,name=repository,proto3" json:"repository,omitempty"`
+	AssessmentAt               *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=assessment_at,json=assessmentAt,proto3" json:"assessment_at,omitempty"`
+	Window                     *v1.Window             `protobuf:"bytes,6,opt,name=window,proto3" json:"window,omitempty"`
+	CompletedAt                *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	Versions                   *v1.Versions           `protobuf:"bytes,8,opt,name=versions,proto3" json:"versions,omitempty"`
+	OverallScore               *float64               `protobuf:"fixed64,9,opt,name=overall_score,json=overallScore,proto3,oneof" json:"overall_score,omitempty"`
+	OverallReason              *v1.Reason             `protobuf:"bytes,10,opt,name=overall_reason,json=overallReason,proto3" json:"overall_reason,omitempty"`
+	Summary                    string                 `protobuf:"bytes,11,opt,name=summary,proto3" json:"summary,omitempty"`
+	Coverage                   *Coverage              `protobuf:"bytes,12,opt,name=coverage,proto3" json:"coverage,omitempty"`
+	Categories                 []*Category            `protobuf:"bytes,13,rep,name=categories,proto3" json:"categories,omitempty"`
+	Sources                    []*v1.SourceState      `protobuf:"bytes,14,rep,name=sources,proto3" json:"sources,omitempty"`
+	Dependencies               []*v1.Dependency       `protobuf:"bytes,15,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
+	Findings                   []*Finding             `protobuf:"bytes,16,rep,name=findings,proto3" json:"findings,omitempty"`
+	Recommendations            []*Recommendation      `protobuf:"bytes,17,rep,name=recommendations,proto3" json:"recommendations,omitempty"`
+	Explanation                *Explanation           `protobuf:"bytes,18,opt,name=explanation,proto3" json:"explanation,omitempty"`
+	FindingsUnavailable        bool                   `protobuf:"varint,19,opt,name=findings_unavailable,json=findingsUnavailable,proto3" json:"findings_unavailable,omitempty"`
+	RecommendationsUnavailable bool                   `protobuf:"varint,20,opt,name=recommendations_unavailable,json=recommendationsUnavailable,proto3" json:"recommendations_unavailable,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *Report) Reset() {
@@ -785,6 +787,20 @@ func (x *Report) GetExplanation() *Explanation {
 		return x.Explanation
 	}
 	return nil
+}
+
+func (x *Report) GetFindingsUnavailable() bool {
+	if x != nil {
+		return x.FindingsUnavailable
+	}
+	return false
+}
+
+func (x *Report) GetRecommendationsUnavailable() bool {
+	if x != nil {
+		return x.RecommendationsUnavailable
+	}
+	return false
 }
 
 type ReportSummary struct {
@@ -1188,7 +1204,7 @@ const file_report_v1_report_proto_rawDesc = "" +
 	"\x0eschema_version\x18\x05 \x01(\tR\rschemaVersion\x12%\n" +
 	"\x0eprompt_version\x18\x06 \x01(\tR\rpromptVersionB\x12\n" +
 	"\x10_fallback_reasonB\b\n" +
-	"\x06_model\"\xfa\a\n" +
+	"\x06_model\"\xee\b\n" +
 	"\x06Report\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\tR\breportId\x12\x1f\n" +
 	"\vanalysis_id\x18\x02 \x01(\tR\n" +
@@ -1214,7 +1230,9 @@ const file_report_v1_report_proto_rawDesc = "" +
 	"\fdependencies\x18\x0f \x03(\v2\x1f.repopulse.common.v1.DependencyR\fdependencies\x128\n" +
 	"\bfindings\x18\x10 \x03(\v2\x1c.repopulse.report.v1.FindingR\bfindings\x12M\n" +
 	"\x0frecommendations\x18\x11 \x03(\v2#.repopulse.report.v1.RecommendationR\x0frecommendations\x12B\n" +
-	"\vexplanation\x18\x12 \x01(\v2 .repopulse.report.v1.ExplanationR\vexplanationB\x10\n" +
+	"\vexplanation\x18\x12 \x01(\v2 .repopulse.report.v1.ExplanationR\vexplanation\x121\n" +
+	"\x14findings_unavailable\x18\x13 \x01(\bR\x13findingsUnavailable\x12?\n" +
+	"\x1brecommendations_unavailable\x18\x14 \x01(\bR\x1arecommendationsUnavailableB\x10\n" +
 	"\x0e_overall_score\"\x82\x02\n" +
 	"\rReportSummary\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\tR\breportId\x12?\n" +

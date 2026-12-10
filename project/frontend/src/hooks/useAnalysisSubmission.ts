@@ -38,18 +38,19 @@ export type SubmissionState =
       code: string;
     }
   | {
-   kind: 'accepted';
-   outcome: 'accepted' | 'reused';
-    requestId: string;
-    originalUrl: string;
-    analysisId: string;
-    reportId: string | null;
-  };
+      kind: 'accepted';
+      outcome: 'accepted' | 'reused';
+      requestId: string;
+      originalUrl: string;
+      analysisId: string;
+      reportId: string | null;
+    };
 
 interface SubmissionPayload {
   requestId: string;
   url: string;
   context?: string;
+  expectedGitHubId?: string;
 }
 
 export interface UseAnalysisSubmissionOptions {
@@ -181,7 +182,16 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
 
           if (validation.ok === false) throw new ApiError(validation.code, validation.message);
 
-          await repositoryService.validateRepository(payload.url, controller.signal);
+          const validated = await repositoryService.validateRepository(
+            payload.url,
+            controller.signal,
+          );
+          payload.expectedGitHubId = validated.repository.github_id;
+          try {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          } catch {
+            /* Storage may be unavailable. */
+          }
 
           if (attemptRef.current !== attempt) return;
         }
@@ -189,6 +199,7 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
           {
             repository_url: payload.url,
             request_id: payload.requestId,
+            ...(payload.expectedGitHubId ? { expected_github_id: payload.expectedGitHubId } : {}),
           },
           controller.signal,
         );
@@ -253,9 +264,9 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
   );
 
   const submit = useCallback(
-    (url: string) => {
+    (url: string, expectedGitHubId?: string) => {
       if (state.kind === 'submitting') return;
-      void run({ requestId: crypto.randomUUID(), url });
+      void run({ requestId: crypto.randomUUID(), url, expectedGitHubId });
     },
     [run, state.kind],
   );

@@ -18,7 +18,7 @@ export default function RepositoryInputPage() {
   const submission = useAnalysisSubmission({
     onAccepted: (response) => navigate(`/analysis/${response.analysis_id}`),
   });
-  const onValidated = (url: string) => {
+  const onValidated = (url: string, githubId: string) => {
     if (submission.hasUnconfirmed) {
       if (url === submission.originalUrl) {
         submission.retrySame();
@@ -27,7 +27,7 @@ export default function RepositoryInputPage() {
       if (!window.confirm('Прежний запрос мог быть принят. Отправить новый анализ с другим URL?'))
         return;
     }
-    submission.submit(url);
+    submission.submit(url, githubId);
   };
   const launchFeedback = (
     <FeedbackMessage
