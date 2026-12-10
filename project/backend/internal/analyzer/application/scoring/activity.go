@@ -209,7 +209,7 @@ func (e *Engine) ActivityFromInputs(at time.Time, window domain.Window, versions
 		}
 		if score != nil && input.ID == "ACT_TREND" && input.Status == "partial" {
 			metric.SampleScore, metric.NormalizedScore = score, nil
-			metric.Explanation = fmt.Sprintf("Балл рассчитан по коммитам из выборки за %d полных недель. В общий итог входит подтверждённый балл за всё окно.", len(input.Series))
+			metric.Explanation = fmt.Sprintf("Балл по коммитам из выборки за %d полных недель. В итог он не входит.", len(input.Series))
 		} else if score != nil {
 			metric.Explanation = e.activityExplanation(input, spec)
 		}
@@ -266,9 +266,11 @@ func (e *Engine) normalizeActivity(at time.Time, window domain.Window, input dom
 		return nil, nil
 	}
 	var result float64
-	sampleTrend := input.ID == "ACT_TREND" && input.Status == "partial" && e.config.ScoringConfigVersion == TrendSampleScoringVersion
-	scoreBounds := input.Status == "partial" && (e.config.ScoringConfigVersion == CertainActivityScoringVersion ||
-		e.config.ScoringConfigVersion == TrendSampleScoringVersion)
+	version := e.config.ScoringConfigVersion
+	trendSampleEnabled := version == TrendSampleScoringVersion || version == domain.CIRequiredProofScoringVersion ||
+		version == domain.CIBranchProtectionScoringVersion
+	sampleTrend := input.ID == "ACT_TREND" && input.Status == "partial" && trendSampleEnabled
+	scoreBounds := input.Status == "partial" && (version == CertainActivityScoringVersion || trendSampleEnabled)
 	switch input.ID {
 	case "ACT_COMMIT_FREQ":
 		multiplier, denominator := e.frequencyRatio()
@@ -342,11 +344,16 @@ func (e *Engine) activityExplanation(input domain.MetricInput, spec metricConfig
 			return "С найденного коммита прошло меньше суток. Любой ещё более свежий коммит тоже даёт 0 полных суток и 100 баллов."
 		}
 		days, _ := input.RawValue.MarshalJSON()
-		return fmt.Sprintf("Полных суток с последнего коммита — %s. Чем длиннее пауза, тем ниже балл. После %g суток он составляет около 37 из 100.",
-			days, *spec.Parameters.K)
+		return fmt.Sprintf("Полных суток с последнего коммита — %s. Чем дольше пауза, тем ниже балл.", days)
 	case "ACT_TREND":
-		return fmt.Sprintf("Взвешенные суммы коммитов в более свежих и предыдущих неделях равны %d и %d. Чем выше их отношение, тем выше балл. При равных суммах метрика даёт %g из 100.",
-			*input.Sample.Numerator, *input.Sample.Denominator, *spec.Parameters.M0)
+		switch {
+		case *input.Sample.Numerator > *input.Sample.Denominator:
+			return "Темп коммитов в основной ветке вырос."
+		case *input.Sample.Numerator < *input.Sample.Denominator:
+			return "Темп коммитов в основной ветке снизился."
+		default:
+			return fmt.Sprintf("Темп коммитов остался прежним. Это %g из 100.", *spec.Parameters.M0)
+		}
 	}
 	return ""
 }

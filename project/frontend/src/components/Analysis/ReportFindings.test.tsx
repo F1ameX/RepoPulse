@@ -482,7 +482,7 @@ it('FR-11/FR-13/FR-22: secret finding uses saved safe text and never renders sec
     'При подтверждении значения возможна компрометация доступа.',
   );
   expect(consequence.previousElementSibling?.textContent).toBe('Возможное последствие');
-  expect(screen.getByText('suspicious_assignment')).toBeTruthy();
+  expect(screen.getByText('Строка, похожая на значение токена или пароля')).toBeTruthy();
   expect(screen.getByText('config/app.yml')).toBeTruthy();
   expect(screen.getByText('abc123')).toBeTruthy();
   expect(screen.queryByText(/DO_NOT_RENDER_SECRET/)).toBeNull();

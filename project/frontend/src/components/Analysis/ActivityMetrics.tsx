@@ -1,6 +1,11 @@
 import type { DataStatus, Evidence, Metric, MetricId, Reason, Report } from '@/types';
 import { formatUtc } from '@/lib/analysisView';
-import { formatActivityObservation, formatSample } from '@/lib/metricFormatting';
+import {
+  formatActivityObservation,
+  formatRawValue,
+  formatSample,
+  METRIC_LABELS,
+} from '@/lib/metricFormatting';
 import {
   formatReportExplanation,
   formatReportReason,
@@ -9,12 +14,6 @@ import {
 import styles from './Analysis.module.css';
 
 const TARGET_METRICS: MetricId[] = ['ACT_COMMIT_FREQ', 'ACT_DAYS_SINCE_LAST', 'ACT_TREND'];
-
-const METRIC_LABELS: Partial<Record<MetricId, string>> = {
-  ACT_COMMIT_FREQ: 'Частота коммитов',
-  ACT_DAYS_SINCE_LAST: 'Дней с последнего коммита',
-  ACT_TREND: 'Тренд активности',
-};
 
 const STATUS_LABELS: Record<DataStatus, string> = {
   complete: 'Полные данные',
@@ -43,19 +42,6 @@ function roundHalfUp(value: number, decimals: number): string {
     return (sign * (rounded / 10 ** decimals)).toFixed(decimals);
   }
   return (sign * Number(`${rounded}e-${decimals}`)).toFixed(decimals);
-}
-
-function formatRawValue(id: MetricId, raw: unknown): string {
-  if (raw === null || raw === undefined) return 'N/A';
-  if (typeof raw === 'boolean') return raw ? 'Да' : 'Нет';
-  if (typeof raw === 'string') return raw;
-  if (typeof raw === 'number' && Number.isFinite(raw)) {
-    if (id === 'ACT_COMMIT_FREQ') return roundHalfUp(raw, 2).replace('.', ',');
-    if (id === 'ACT_DAYS_SINCE_LAST') return Math.round(raw).toString();
-    if (id === 'ACT_TREND') return roundHalfUp(raw, 4).replace('.', ',');
-    return String(raw).replace('.', ',');
-  }
-  return 'N/A';
 }
 
 function isSafeUrl(url: string | null | undefined): url is string {
@@ -134,7 +120,7 @@ function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
   const { input } = metric;
   const sampleScore = metric.normalized_score === null ? (metric.sample_score ?? null) : null;
   const displayedScore = metric.normalized_score ?? sampleScore;
-  const label = METRIC_LABELS[input.id] ?? input.id;
+  const label = METRIC_LABELS[input.id] ?? 'Метрика отчёта';
 
   const isUnavailable =
     input.status === 'unavailable' ||
@@ -207,12 +193,7 @@ function MetricRow({ metric, sha }: { metric: Metric; sha: string | null }) {
         )}
         {input.series && input.series.length > 0 && (
           <div>
-            <strong>
-              {input.id === 'ACT_TREND' && input.status === 'partial'
-                ? 'Найденные коммиты по неделям:'
-                : 'Коммиты по периодам:'}
-            </strong>{' '}
-            <span>{input.series.join(', ')}</span>
+            <strong>Число коммитов по неделям:</strong> <span>{input.series.join(', ')}</span>
           </div>
         )}
         {metric.explanation && <div>{formatReportExplanation(metric.explanation)}</div>}

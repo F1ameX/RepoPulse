@@ -11,6 +11,12 @@ const (
 	BranchRulesScope = "branch_rules"
 )
 
+const (
+	CIRequiredProofScoringVersion    = "rhs-mvp-1.2.3"
+	CIBranchProtectionScoringVersion = "rhs-mvp-1.2.4"
+	CIBranchProtectionReason         = "CI_BRANCH_PROTECTION_CONFIRMED"
+)
+
 // GitHubCI contains the normalized inputs for CI analysis. It is persisted in
 // Analyzer storage, separately from the versioned Snapshot wire fields.
 type GitHubCI struct {
@@ -19,8 +25,18 @@ type GitHubCI struct {
 	ConfigPaths        []string         `json:"config_paths"`
 	ConfigTreeComplete bool             `json:"config_tree_complete"`
 	// Nil means classic branch protection could not be established.
-	ClassicRequiredChecks *int       `json:"classic_required_checks"`
-	ClassicObtainedAt     *time.Time `json:"classic_obtained_at"`
+	ClassicRequiredChecks *int              `json:"classic_required_checks"`
+	ClassicObtainedAt     *time.Time        `json:"classic_obtained_at"`
+	RequiredCheckPR       *PullRequestCheck `json:"required_check_pr,omitempty"`
+	// Set when GitHub confirms protection on the default branch.
+	BranchProtectedAt *time.Time `json:"branch_protected_at,omitempty"`
+}
+
+// PullRequestCheck records a positive GitHub isRequired observation on the default branch.
+type PullRequestCheck struct {
+	Number     int       `json:"number"`
+	HeadSHA    string    `json:"head_sha"`
+	ObtainedAt time.Time `json:"obtained_at"`
 }
 
 type ActionsAttempt struct {
@@ -46,11 +62,17 @@ func (ci GitHubCI) Clone() *GitHubCI {
 	ci.Attempts = slices.Clone(ci.Attempts)
 	ci.Rules = slices.Clone(ci.Rules)
 	ci.ConfigPaths = slices.Clone(ci.ConfigPaths)
+	if ci.RequiredCheckPR != nil {
+		ci.RequiredCheckPR = new(*ci.RequiredCheckPR)
+	}
 	for i := range ci.Attempts {
 		if at := ci.Attempts[i].StartedAt; at != nil {
 			copy := *at
 			ci.Attempts[i].StartedAt = &copy
 		}
+	}
+	if at := ci.BranchProtectedAt; at != nil {
+		ci.BranchProtectedAt = new(*at)
 	}
 	if count := ci.ClassicRequiredChecks; count != nil {
 		copy := *count
@@ -149,11 +171,18 @@ func (ci GitHubCI) RequiredChecks(source SourceState) *bool {
 	if source.Status != "complete" || ci.ClassicRequiredChecks == nil {
 		return nil
 	}
-	confirmed := *ci.ClassicRequiredChecks > 0
-	for _, rule := range ci.Rules {
-		confirmed = confirmed || rule.RequiredChecks > 0
+	return new(ci.ConfiguredRequiredChecks() > 0)
+}
+
+func (ci GitHubCI) ConfiguredRequiredChecks() int {
+	count := 0
+	if ci.ClassicRequiredChecks != nil {
+		count = *ci.ClassicRequiredChecks
 	}
-	return &confirmed
+	for _, rule := range ci.Rules {
+		count += rule.RequiredChecks
+	}
+	return count
 }
 
 func (attempt ActionsAttempt) Valid() bool {
@@ -207,8 +236,12 @@ func (ci GitHubCI) validate(sources []SourceState) error {
 		}
 	}
 	if !actions || !rules || ci.Attempts == nil || ci.Rules == nil ||
+		ci.BranchProtectedAt != nil && ci.BranchProtectedAt.IsZero() ||
 		ci.ClassicRequiredChecks != nil && (*ci.ClassicRequiredChecks < 0 || ci.ClassicObtainedAt == nil || ci.ClassicObtainedAt.IsZero()) {
 		return invalid("github ci inputs")
+	}
+	if pr := ci.RequiredCheckPR; pr != nil && (pr.Number <= 0 || !shaPattern.MatchString(pr.HeadSHA) || pr.ObtainedAt.IsZero()) {
+		return invalid("github pull request check")
 	}
 	type key struct {
 		id      string

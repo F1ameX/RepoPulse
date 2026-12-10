@@ -125,6 +125,27 @@ func TestReadLegacyReportReturnsDescriptionsAndNumericValues(t *testing.T) {
 	days := &r.Categories[0].Metrics[1].Input
 	days.Status, days.Reason = "complete", nil
 	days.RawValue = models.NewIntegerScalar(0)
+	days.EvidenceTotal = new(1)
+	days.Evidence = []models.Evidence{{ID: "last-commit", Source: "git", Kind: "commit", Description: "Коммит основной ветки с подтверждённой датой committer"}}
+	actions := &r.Categories[4].Metrics[1]
+	actions.Input.Status = "partial"
+	actions.Input.Reason = &models.Reason{
+		Code:           models.GitHubCIRequestLimitCode,
+		Message:        "Не хватило запросов, чтобы получить запуски GitHub Actions. На весь анализ выделяется до 20 запросов к GitHub API",
+		CannotConclude: "Полнота неизвестна",
+	}
+	actions.Input.Sample.Numerator, actions.Input.Sample.Denominator = new(567), new(583)
+	required := &r.Categories[4].Metrics[2].Input
+	required.Status = "partial"
+	required.Reason = &models.Reason{
+		Code: "GITHUB_CI_ACCESS_UNAVAILABLE", Message: "GitHub не дал прочитать правила основной ветки",
+		CannotConclude: "Какие проверки обязательны, неизвестно",
+	}
+	savedMessage := "GitHub вернул HTTP 404 на запрос «обязательные проверки в классической защите ветки». Для чтения этих настроек токену нужно право Administration: read на этот репозиторий. GitHub может вернуть 404 и при отсутствии доступа."
+	r.Sources = append(r.Sources, models.SourceState{
+		Source: "github", Scope: models.BranchRulesScope, Status: "partial",
+		Reason: &models.Reason{Code: "GITHUB_CI_ACCESS_UNAVAILABLE", Message: savedMessage, CannotConclude: "Какие проверки обязательны, неизвестно"},
+	})
 	r.Findings[0].Description = "Оценка подтверждённого показателя DOC_SUPPORT_SHARE — 66.66666666666666 баллов, ниже порога 100."
 	r.Findings[1].Description = "Сохранённое содержательное описание."
 	client, _ := startReportClient(t, reportapp.NewService(r))
@@ -139,6 +160,22 @@ func TestReadLegacyReportReturnsDescriptionsAndNumericValues(t *testing.T) {
 	}
 	if decoded.Findings[1].Description != "Сохранённое содержательное описание." {
 		t.Fatalf("custom description changed: %q", decoded.Findings[1].Description)
+	}
+	rate := decoded.Categories[4].Metrics[1]
+	if rate.Input.Status != "partial" || rate.NormalizedScore != nil || rate.SampleScore == nil ||
+		*rate.SampleScore != (float64(*actions.Input.Sample.Numerator)/float64(*actions.Input.Sample.Denominator))*100 ||
+		rate.Input.Reason.Message != "Удалось получить часть запусков GitHub Actions" {
+		t.Fatalf("saved CI report lost its sample or reason: %+v", rate)
+	}
+	const accessMessage = "У RepoPulse нет доступа к настройкам обязательных проверок в этом репозитории."
+	if got := decoded.Categories[4].Metrics[2].Input.Reason.Message; got != accessMessage {
+		t.Fatalf("wrong explanation of the legacy branch rules restriction: %q", got)
+	}
+	if got := decoded.Sources[len(decoded.Sources)-1].Reason.Message; got != accessMessage {
+		t.Fatalf("saved branch rules reason did not switch to the new wording: %q", got)
+	}
+	if got := decoded.Categories[0].Metrics[1].Input.Evidence[0].Description; got != models.MainBranchCommitDescription {
+		t.Fatalf("old evidence description did not update: %q", got)
 	}
 	docs := decoded.Categories[1].Metrics[1]
 	if docs.Description == "" || docs.NormalizedScore == nil || *docs.NormalizedScore != 66.66666666666666 {

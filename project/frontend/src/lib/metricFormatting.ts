@@ -12,13 +12,13 @@ export const METRIC_LABELS: Record<MetricId, string> = {
   ACT_DAYS_SINCE_LAST: 'Дней с последнего коммита',
   ACT_TREND: 'Тренд активности',
   DOC_README: 'README',
-  DOC_SUPPORT_SHARE: 'Доля поддерживающих файлов',
+  DOC_SUPPORT_SHARE: 'Сопроводительные документы',
   TEST_PRESENCE: 'Наличие тестов',
-  SEC_SECRETS: 'Секреты',
+  SEC_SECRETS: 'Потенциальные секреты',
   SEC_VULN_RISK: 'Риск уязвимостей',
-  SEC_SAST: 'SAST',
+  SEC_SAST: 'Статический анализ безопасности',
   CI_PRESENT: 'Наличие CI',
-  CI_SUCCESS_RATE: 'Успешность CI (runs)',
+  CI_SUCCESS_RATE: 'Успешность запусков CI',
   CI_REQUIRED_CHECKS: 'Обязательные проверки CI',
 };
 
@@ -73,7 +73,9 @@ export function formatRawValue(id: MetricId, raw: unknown): string {
   if (typeof raw === 'string') return raw;
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     if (PERCENTAGE_IDS.has(id)) return formatPercentHalfUp(raw, 1).replace('.', ',');
-    if (id === 'ACT_COMMIT_FREQ') return roundHalfUp(raw, 2).replace('.', ',');
+    if (id === 'ACT_COMMIT_FREQ') {
+      return raw > 0 && raw < 1 ? 'Менее 1' : roundHalfUp(raw, 0);
+    }
     if (id === 'ACT_DAYS_SINCE_LAST') return Math.round(raw).toString();
     if (id === 'ACT_TREND') return roundHalfUp(raw, 4).replace('.', ',');
     return String(raw).replace('.', ',');
@@ -87,12 +89,14 @@ export function formatActivityObservation(input: MetricInput, formatted: string)
   switch (input.id) {
     case 'ACT_COMMIT_FREQ':
       if (typeof input.raw_value === 'number' && Number.isFinite(input.raw_value)) {
-        const lowerBound = Math.floor(input.raw_value * 100) / 100;
-        return `Не менее ${formatRawValue(input.id, lowerBound)}`;
+        const lowerBound = Math.floor(input.raw_value);
+        return lowerBound > 0 ? `Не менее ${lowerBound}` : 'Есть коммиты в выборке';
       }
       return input.sample.collected === 0 ? 'Коммиты за окно в выборке не найдены' : formatted;
     case 'ACT_DAYS_SINCE_LAST':
       return typeof input.raw_value === 'number' ? `Не более ${formatted}` : formatted;
+    case 'CI_SUCCESS_RATE':
+      return typeof input.raw_value === 'number' ? `${formatted} по выборке` : formatted;
     case 'ACT_TREND':
       if (typeof input.raw_value === 'number') return `${formatted} по выборке`;
       return input.series.length > 0 ? 'Коэффициент по выборке не определён' : formatted;
@@ -103,6 +107,12 @@ export function formatActivityObservation(input: MetricInput, formatted: string)
 
 export function formatSample(sample: Sample, id: MetricId, ruleVersion: string): string {
   const { collected, total, numerator, denominator, excluded, excluded_reason } = sample;
+  if (id === 'CI_SUCCESS_RATE' && numerator !== null && denominator !== null) {
+    return `Успешных запусков — ${numerator} из ${denominator}`;
+  }
+  if (id === 'ACT_TREND' && collected !== null) {
+    return total === null ? `Недель в выборке: ${collected}` : `Недель: ${collected} из ${total}`;
+  }
   const parts: string[] = [];
   if (collected !== null) parts.push(`собрано: ${collected}`);
   if (total !== null) parts.push(`всего: ${total}`);
@@ -114,11 +124,23 @@ export function formatSample(sample: Sample, id: MetricId, ruleVersion: string):
     parts.push('собрано неизвестно');
   }
   if (numerator !== null) {
-    parts.push(`${id === 'ACT_COMMIT_FREQ' ? 'коммитов' : 'числитель'}: ${numerator}`);
+    const label =
+      id === 'ACT_COMMIT_FREQ'
+        ? 'коммитов'
+        : id === 'DOC_SUPPORT_SHARE'
+          ? 'видов найдено'
+          : 'точных совпадений';
+    parts.push(`${label}: ${numerator}`);
   }
   if (denominator !== null) {
     const frequencyUnit = ruleVersion === 'rhs-mvp-1.2.0' ? 'дней' : 'недель';
-    parts.push(`${id === 'ACT_COMMIT_FREQ' ? frequencyUnit : 'знаменатель'}: ${denominator}`);
+    const label =
+      id === 'ACT_COMMIT_FREQ'
+        ? frequencyUnit
+        : id === 'DOC_SUPPORT_SHARE'
+          ? 'видов всего'
+          : 'всего совпадений';
+    parts.push(`${label}: ${denominator}`);
   }
   if (excluded !== null) {
     parts.push(`исключено: ${excluded}${excluded_reason ? ` (${excluded_reason})` : ''}`);

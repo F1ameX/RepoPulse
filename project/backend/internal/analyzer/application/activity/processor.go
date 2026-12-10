@@ -171,7 +171,7 @@ func addEvidence(input *domain.MetricInput, repository domain.RepositoryMetadata
 		url := repository.CanonicalURL + "/commit/" + sha
 		input.Evidence = append(input.Evidence, domain.Evidence{
 			ID: fmt.Sprintf("%s:%s", input.ID, sha), Source: "git", Kind: "commit",
-			Description: "Коммит основной ветки с подтверждённой датой committer", Revision: &sha, URL: &url,
+			Description: domain.MainBranchCommitDescription, Revision: &sha, URL: &url,
 		})
 	}
 	input.EvidenceLimited = len(commits) > len(input.Evidence)

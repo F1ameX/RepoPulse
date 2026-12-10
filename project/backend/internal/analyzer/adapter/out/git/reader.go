@@ -398,16 +398,7 @@ func source(scope string, count int, code, failureState string) domain.SourceSta
 	if code != "" {
 		state.Status = failureState
 		state.Sample.Total = nil
-		message := "Сбор Git ограничен или прерван"
-		switch code {
-		case "GIT_HTTP_TIMEOUT":
-			message = "Истекло время отдельного HTTP-запроса Git"
-		case "GIT_TIME_LIMIT":
-			message = "Исчерпан общий бюджет времени на сбор Git"
-		case "GIT_COMMIT_LIMIT":
-			message = "Достигнут лимит истории Git по коммитам"
-		}
-		state.Reason = &domain.Reason{Code: code, Message: message, CannotConclude: "Полнота зависимых показателей не подтверждена"}
+		state.Reason = domain.GitCollectionReason(code)
 	}
 	return state
 }

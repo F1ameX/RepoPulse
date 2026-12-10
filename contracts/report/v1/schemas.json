@@ -31,7 +31,7 @@
             "number",
             "null"
           ],
-          "description": "0..100 либо null. При частичных данных балл может быть доказан по известной границе. Отсутствие балла объясняется reason.",
+          "description": "0..100 либо null. При частичных данных балл может опираться на подтверждённые сведения и правила выбранной конфигурации расчёта. Отсутствие балла объясняется reason.",
           "minimum": 0,
           "maximum": 100,
           "x-storage": "report.reports.payload.categories[].metrics[] → normalized_score"
@@ -40,7 +40,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 100,
-          "description": "Балл тренда по неполной выборке. Учитывается только при отображении метрики.",
+          "description": "Балл тренда активности или успешности GitHub Actions по неполной выборке. Учитывается только при отображении метрики.",
           "x-storage": "report.reports.payload.categories[].metrics[] → sample_score"
         },
         "rule_version": {

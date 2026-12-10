@@ -2,9 +2,11 @@ package ci
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/application/scoring"
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
 )
 
@@ -57,6 +59,92 @@ func TestCollectorPreservesAttemptsAndRuleCoverage(t *testing.T) {
 	}
 	if result.GitHubCI == nil || len(result.GitHubCI.Attempts) != 2 || !result.GitHubCI.ConfigTreeComplete || len(result.GitHubCI.ConfigPaths) != 1 {
 		t.Fatal("normalized GitHub observations or pinned configuration missing from snapshot")
+	}
+}
+
+func TestRequiredChecksProofScoresPartialInput(t *testing.T) {
+	at := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	engine, err := scoring.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, version, status, raw string
+		proof                      *domain.PullRequestCheck
+		checks                     []domain.BranchRule
+		protectedAt                *time.Time
+		rulesCode                  string
+		wantProtection             bool
+		score                      *float64
+	}{
+		{name: "positive PR", version: domain.CIRequiredProofScoringVersion, status: "partial", raw: "true",
+			proof: &domain.PullRequestCheck{Number: 17, HeadSHA: strings.Repeat("a", 40), ObtainedAt: at}, score: new(100.0)},
+		{name: "confirmed public rule", version: domain.CIRequiredProofScoringVersion, status: "partial", raw: "true",
+			checks: []domain.BranchRule{{Type: "required_status_checks", RequiredChecks: 1}}, score: new(100.0)},
+		{name: "no positive proof", version: domain.CIBranchProtectionScoringVersion, status: "partial", raw: "null"},
+		{name: "protected branch with closed settings", version: domain.CIBranchProtectionScoringVersion, status: "partial", raw: "null",
+			protectedAt: &at, wantProtection: true, score: new(100.0)},
+		{name: "protected branch with timeout", version: domain.CIBranchProtectionScoringVersion, status: "partial", raw: "null",
+			protectedAt: &at, rulesCode: "GITHUB_CI_TIMEOUT"},
+		{name: "protected branch in older snapshot", version: domain.CIRequiredProofScoringVersion, status: "partial", raw: "null", protectedAt: &at},
+		{name: "PR proof takes precedence over branch protection", version: domain.CIBranchProtectionScoringVersion, status: "partial", raw: "true",
+			protectedAt: &at, proof: &domain.PullRequestCheck{Number: 17, HeadSHA: strings.Repeat("a", 40), ObtainedAt: at}, score: new(100.0)},
+		{name: "old version", version: scoring.TrendSampleScoringVersion, status: "partial", raw: "null",
+			proof: &domain.PullRequestCheck{Number: 17, HeadSHA: strings.Repeat("a", 40), ObtainedAt: at}},
+		{name: "confirmed absence", version: domain.CIRequiredProofScoringVersion, status: "complete", raw: "false", score: new(0.0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			versions := domain.Versions{Methodology: domain.Activity90Methodology, ScoringConfig: tc.version, CollectorProfile: "github-mvp-1.2.0"}
+			a := domain.Analysis{Versions: versions, AssessmentAt: at, Window: versions.ActivityWindow(at),
+				Repository: domain.RepositoryMetadata{CanonicalURL: "https://github.com/owner/repo"}}
+			rules := domain.SourceState{Scope: domain.BranchRulesScope, Status: tc.status, ObtainedAt: &at}
+			if tc.status == "partial" {
+				code := tc.rulesCode
+				if code == "" {
+					code = "GITHUB_CI_ACCESS_UNAVAILABLE"
+				}
+				rules.Reason = domain.GitHubCIReason(domain.BranchRulesScope, code)
+			}
+			reader := recordedCI{
+				checkWindow: func(domain.Window) {},
+				facts:       domain.GitHubCI{RequiredCheckPR: tc.proof, Rules: tc.checks, BranchProtectedAt: tc.protectedAt},
+				sources:     []domain.SourceState{rules},
+			}
+			external, err := (Collector{Reader: reader}).CollectCI(t.Context(), a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tree := domain.SourceState{Source: "git", Scope: domain.GitTreeScope, Status: "complete"}
+			collection := Inputs(a, domain.GitData{Files: []domain.GitFile{{Path: ".github/workflows/ci.yml", Mode: "100644"}}}, tree, external)
+			var inputs []domain.MetricInput
+			for _, input := range collection.Inputs {
+				inputs = append(inputs, input.Value)
+			}
+			category, err := engine.CICategory(versions, inputs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			metric := category.Metrics[2]
+			raw, _ := metric.Input.RawValue.MarshalJSON()
+			if string(raw) != tc.raw || metric.Input.Status != tc.status || (metric.NormalizedScore == nil) != (tc.score == nil) ||
+				tc.score != nil && *metric.NormalizedScore != *tc.score {
+				t.Fatalf("wrong required checks metric: %+v, raw=%s", metric, raw)
+			}
+			if tc.wantProtection {
+				evidence := metric.Input.Evidence
+				if metric.Input.Reason.Code != domain.CIBranchProtectionReason || len(evidence) != 1 ||
+					evidence[0].URL == nil || *evidence[0].URL != "https://github.com/owner/repo/branches" ||
+					category.Coverage.Calculated != 2 || !metric.Input.ObservedAt.Equal(at) {
+					t.Fatalf("incorrect branch protection evidence or coverage: %+v, %+v", metric.Input, category.Coverage)
+				}
+			}
+			if tc.proof != nil && tc.score != nil {
+				if e := metric.Input.Evidence; len(e) != 1 || e[0].URL == nil || *e[0].URL != "https://github.com/owner/repo/pull/17" ||
+					e[0].Revision == nil || *e[0].Revision != tc.proof.HeadSHA || metric.Input.Sample.Total != nil || category.Coverage.Calculated != 2 {
+					t.Fatalf("incorrect PR evidence or coverage: %+v, %+v", metric.Input, category.Coverage)
+				}
+			}
+		})
 	}
 }
 

@@ -291,7 +291,7 @@ OSV или GitHub. Несовместимая версия конфигурац�
 | `PUBLIC_ORIGIN` | `http://localhost:3000` | API; точный Origin frontend для POST гостя, регистрации, входа, выхода, проверки URL и запуска анализа |
 | `COOKIE_SECURE` | `true` | API; в локальном HTTP Compose — false, для HTTPS — true |
 | `GITHUB_CHECK_TIMEOUT` | `25s` | API; бюджет GitHub-проверки, меньше HTTP_WRITE_TIMEOUT |
-| `GITHUB_TOKEN` | пусто | API; необязательный серверный токен GitHub, не логируется |
+| `GITHUB_TOKEN` | пусто | API и Analyzer. Токен разрешает читать данные GitHub, в том числе обязательность проверок на публичных PR через GraphQL. |
 | `AUTH_GRPC_ADDR` | `127.0.0.1:9090` | Auth; host:port gRPC-сервера |
 | `AUTH_DATABASE_URL` | — (обязательна) | Auth; строка подключения PostgreSQL, не логируется |
 | `AUTH_GUEST_SESSION_TTL` | `24h` | Auth; срок гостевой сессии, FR-27; меняется только для разработки |
@@ -324,7 +324,7 @@ OSV или GitHub. Несовместимая версия конфигурац�
 Для API запуска нужны ANALYZER_DATABASE_URL, применённые миграции и
 ANALYZER_VERSIONS. В профиле `github-mvp-1.2.0` граф активности имеет отдельные
 лимиты в 50 000 коммитов и 120 с внутри общего бюджета job. В Bash JSON задаётся с внешними одинарными кавычками:
-`export ANALYZER_VERSIONS='{"schema":"mvp-contract-1.1.0","methodology":"rhs-mvp-1.2.0","scoring_config":"rhs-mvp-1.2.2","collector_profile":"github-mvp-1.2.0","secret_rules":"secrets-mvp-1.0.0","recommendation_catalog":"recommendations-mvp-1.0.0","explanation_schema":"catalog-selection-1.0.0","prompt":"catalog-selection-1.0.0"}'`.
+`export ANALYZER_VERSIONS='{"schema":"mvp-contract-1.1.0","methodology":"rhs-mvp-1.2.0","scoring_config":"rhs-mvp-1.2.4","collector_profile":"github-mvp-1.2.0","secret_rules":"secrets-mvp-1.0.0","recommendation_catalog":"recommendations-mvp-1.0.0","explanation_schema":"catalog-selection-1.0.0","prompt":"catalog-selection-1.0.0"}'`.
 Укажите версии фактически выбранных правил. API фиксирует их при принятии и
 не заменяет текущими при чтении. Docker Compose передаёт эти настройки API;
 вне Compose их задаёт разработчик, миграции применяются через Goose вручную.

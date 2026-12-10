@@ -111,7 +111,7 @@ function makeReport(metrics: Metric[]): Report {
 
 afterEach(cleanup);
 
-it('FR-10: форматирует сырые значения как в ТЗ — частота 2 знака, дни целое, тренд 4 знака', () => {
+it('форматирует частоту и дни целыми числами, а тренд с четырьмя знаками', () => {
   render(
     <ActivityMetrics
       report={makeReport([
@@ -122,7 +122,7 @@ it('FR-10: форматирует сырые значения как в ТЗ —
     />,
   );
 
-  expect(screen.getByText('12,35')).toBeTruthy();
+  expect(screen.getByText('12')).toBeTruthy();
   expect(screen.getByText('43')).toBeTruthy();
   expect(screen.getByText('0,1235')).toBeTruthy();
 });
@@ -151,8 +151,7 @@ it('FR-17: 0 — валидное значение, а не N/A', () => {
     />,
   );
 
-  expect(screen.getByText('0,00')).toBeTruthy();
-  expect(screen.getByText('0')).toBeTruthy();
+  expect(screen.getAllByText('0')).toHaveLength(2);
   expect(screen.getByText('0,0000')).toBeTruthy();
   expect(screen.queryByText('N/A')).toBeNull();
 });

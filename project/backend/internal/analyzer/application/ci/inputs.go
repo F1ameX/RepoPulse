@@ -64,12 +64,7 @@ func (collector Collector) CollectCI(ctx context.Context, analysis domain.Analys
 		}
 		data.Attempts = append(data.Attempts, attempt)
 	}
-	if facts.ClassicRequiredChecks != nil {
-		data.RequiredStatusChecks = *facts.ClassicRequiredChecks
-	}
-	for _, rule := range facts.Rules {
-		data.RequiredStatusChecks += rule.RequiredChecks
-	}
+	data.RequiredStatusChecks = facts.ConfiguredRequiredChecks()
 	return data, nil
 }
 
@@ -85,11 +80,11 @@ func Inputs(a domain.Analysis, git domain.GitData, tree domain.SourceState, exte
 	successSources := []snapshot.Source{{Name: "github", Scope: "actions"}}
 	if tree.Status == "complete" && !actionsConfig {
 		success.Status = "not_applicable"
-		success.Reason = &domain.Reason{Code: "CI_NOT_CONFIGURED", Message: "В дереве нет распознанной конфигурации CI",
+		success.Reason = &domain.Reason{Code: "CI_NOT_CONFIGURED", Message: "В репозитории не найден файл настройки CI",
 			CannotConclude: "Доля успешных запусков неприменима"}
 		if len(presence.Evidence) > 0 {
-			success.Reason = &domain.Reason{Code: "CI_EXTERNAL", Message: "Распознана только конфигурация внешнего CI",
-				CannotConclude: "История запусков доступна в MVP только для GitHub Actions"}
+			success.Reason = &domain.Reason{Code: "CI_EXTERNAL", Message: "Репозиторий использует внешнюю систему CI",
+				CannotConclude: "Доля успехов считается по запускам GitHub Actions"}
 		}
 		success.ObservedAt = tree.ObtainedAt
 		successSources = []snapshot.Source{{Name: "git", Scope: domain.GitTreeScope}}
@@ -112,6 +107,35 @@ func Inputs(a domain.Analysis, git domain.GitData, tree domain.SourceState, exte
 		})
 		if rules.Status == "complete" {
 			required.EvidenceTotal = new(len(required.Evidence))
+		}
+	}
+	version := a.Versions.ScoringConfig
+	if rules.Status != "complete" && (version == domain.CIRequiredProofScoringVersion || version == domain.CIBranchProtectionScoringVersion) {
+		switch {
+		case rules.Status == "partial" && external.RequiredStatusChecks > 0:
+			confirmRequiredCheck(&required, "В доступных правилах основной ветки найдена обязательная проверка CI")
+		case external.facts != nil && external.facts.RequiredCheckPR != nil:
+			pr := external.facts.RequiredCheckPR
+			prURL := fmt.Sprintf("%s/pull/%d", a.Repository.CanonicalURL, pr.Number)
+			required.ObservedAt = &pr.ObtainedAt
+			required.Sample = domain.Sample{Collected: new(1)}
+			required.Evidence = append(required.Evidence, domain.Evidence{
+				ID: fmt.Sprintf("CI_REQUIRED_CHECKS:pr:%d", pr.Number), Source: "github", Kind: "branch_rule",
+				Description: fmt.Sprintf("GitHub подтвердил обязательную проверку в PR #%d", pr.Number),
+				Revision:    &pr.HeadSHA, URL: &prURL,
+			})
+			confirmRequiredCheck(&required, fmt.Sprintf("GitHub подтвердил, что в PR #%d есть обязательная проверка перед слиянием в основную ветку", pr.Number))
+		case version == domain.CIBranchProtectionScoringVersion && rules.Reason != nil &&
+			rules.Reason.Code == "GITHUB_CI_ACCESS_UNAVAILABLE" && external.facts != nil &&
+			external.facts.BranchProtectedAt != nil && external.facts.ClassicRequiredChecks == nil:
+			branchURL := a.Repository.CanonicalURL + "/branches"
+			required.Status = "partial"
+			required.ObservedAt = external.facts.BranchProtectedAt
+			required.Reason = domain.GitHubCIReason(domain.BranchRulesScope, domain.CIBranchProtectionReason)
+			required.Evidence = append(required.Evidence, domain.Evidence{
+				ID: "CI_REQUIRED_CHECKS:branch_protection", Source: "github", Kind: "branch_rule",
+				Description: "GitHub подтвердил защиту основной ветки", URL: &branchURL,
+			})
 		}
 	}
 	var facts *domain.GitHubCI
@@ -140,6 +164,14 @@ func Inputs(a domain.Analysis, git domain.GitData, tree domain.SourceState, exte
 			{Value: success, Sources: successSources},
 			{Value: required, Sources: []snapshot.Source{{Name: "github", Scope: "branch_rules"}}},
 		},
+	}
+}
+
+func confirmRequiredCheck(input *domain.MetricInput, message string) {
+	input.Status, input.RawValue = "partial", scalar("true")
+	input.Reason = &domain.Reason{
+		Code: "CI_REQUIRED_CHECK_CONFIRMED", Message: message,
+		CannotConclude: "Полный список обязательных проверок неизвестен",
 	}
 }
 

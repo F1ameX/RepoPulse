@@ -24,8 +24,8 @@ HTTP публикует только модели, на которые ссыл�
 | Поле | JSON: тип и значения | protobuf: тип и номер | Обязательное в JSON / null | Описание | Хранение |
 |---|---|---|---|---|---|
 | `Metric.input` | `MetricInput` | `repopulse.common.v1.MetricInput` #1 | да / нет | Сохранённый MetricInput: исходное значение, охват, ограничения и доказательства. | report.reports.payload.categories[].metrics[] → input |
-| `Metric.normalized_score` | `number / null` | `optional double` #2 | да / да | 0..100 либо null. При частичных данных балл может быть доказан по известной границе. Отсутствие балла объясняется reason. | report.reports.payload.categories[].metrics[] → normalized_score |
-| `Metric.sample_score` | `number` | `optional double` #7 | нет / нет | Балл тренда по неполной выборке. Покрытие и общий балл учитывают только `normalized_score`. | report.reports.payload.categories[].metrics[] → sample_score |
+| `Metric.normalized_score` | `number / null` | `optional double` #2 | да / да | 0..100 либо null. При частичных данных балл может опираться на подтверждённые сведения и правила выбранной конфигурации расчёта. Отсутствие балла объясняется reason. | report.reports.payload.categories[].metrics[] → normalized_score |
+| `Metric.sample_score` | `number` | `optional double` #7 | нет / нет | Балл тренда активности или успешности GitHub Actions по неполной выборке. Покрытие и общий балл учитывают только `normalized_score`. | report.reports.payload.categories[].metrics[] → sample_score |
 | `Metric.rule_version` | `string` | `string` #3 | да / нет | Версия применённого правила расчёта метрики. | report.reports.payload.categories[].metrics[] → rule_version |
 | `Metric.rule` | `string` | `string` #4 | да / нет | Применённая формула и параметры, без пересчёта в UI. | report.reports.payload.categories[].metrics[] → rule |
 | `Metric.threshold` | `number / null` | `optional double` #5 | да / да | Порог, использованный правилом; null для расчётов без порога. | report.reports.payload.categories[].metrics[] → threshold |

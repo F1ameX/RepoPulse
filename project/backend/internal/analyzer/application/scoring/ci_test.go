@@ -41,15 +41,16 @@ func TestCIMetricsFR23(t *testing.T) {
 		failures = append(failures, attempt(uint64(i+1), 1, conclusion, a.Window.From))
 	}
 	for _, tc := range []struct {
-		name       string
-		tree       domain.SourceState
-		files      []domain.GitFile
-		external   ci.ExternalData
-		raw        [3]string
-		scores     [3]*float64
-		rateReason string
-		num, denom *int
-		exclusions []domain.ExcludedCount
+		name        string
+		tree        domain.SourceState
+		files       []domain.GitFile
+		external    ci.ExternalData
+		raw         [3]string
+		scores      [3]*float64
+		rateReason  string
+		sampleScore *float64
+		num, denom  *int
+		exclusions  []domain.ExcludedCount
 	}{
 		{name: "6 successes of 8 eligible runs", tree: complete, files: workflow,
 			external: ci.ExternalData{Actions: complete, Attempts: base, Rules: complete, RequiredStatusChecks: 2},
@@ -82,8 +83,8 @@ func TestCIMetricsFR23(t *testing.T) {
 			exclusions: []domain.ExcludedCount{{Reason: "cancelled", Count: 2}}},
 		{name: "interrupted actions", tree: complete, files: workflow,
 			external: ci.ExternalData{Actions: partial, Attempts: base, Rules: partial},
-			raw:      [3]string{"true", "null", "null"}, scores: [3]*float64{new(100.0)},
-			rateReason: "PAGE_LIMIT", num: new(6), denom: new(8), exclusions: []domain.ExcludedCount{{Reason: "cancelled", Count: 2}}},
+			raw:      [3]string{"true", "0.75", "null"}, scores: [3]*float64{new(100.0)},
+			sampleScore: new(75.0), rateReason: "PAGE_LIMIT", num: new(6), denom: new(8), exclusions: []domain.ExcludedCount{{Reason: "cancelled", Count: 2}}},
 		{name: "conflicting latest attempt", tree: complete, files: workflow,
 			external: ci.ExternalData{Actions: complete, Attempts: []ci.Attempt{
 				attempt(1, 1, "success", a.Window.From), attempt(1, 2, "failure", a.Window.From), attempt(1, 2, "success", a.Window.From),
@@ -108,7 +109,11 @@ func TestCIMetricsFR23(t *testing.T) {
 					t.Fatalf("%s: raw %s, score %v, reason %+v", metric.Input.ID, raw, metric.NormalizedScore, metric.Input.Reason)
 				}
 			}
-			rate := category.Metrics[1].Input
+			metric := category.Metrics[1]
+			if !equalOptional(metric.SampleScore, tc.sampleScore) || (tc.sampleScore != nil && category.Coverage.Calculated != 1) {
+				t.Fatalf("unexpected sample score or coverage: %+v, %+v", metric, category.Coverage)
+			}
+			rate := metric.Input
 			if (tc.rateReason != "" && (rate.Reason == nil || rate.Reason.Code != tc.rateReason)) ||
 				!equalOptional(rate.Sample.Numerator, tc.num) || !equalOptional(rate.Sample.Denominator, tc.denom) ||
 				!slices.Equal(rate.Exclusions, tc.exclusions) {

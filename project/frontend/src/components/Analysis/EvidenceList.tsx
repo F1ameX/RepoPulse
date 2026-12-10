@@ -3,6 +3,11 @@ import { isSafeUrl } from '@/lib/metricFormatting';
 import { MetadataList } from './MetadataList';
 import styles from './Analysis.module.css';
 
+const SECRET_MATCH_LABELS: Record<string, string> = {
+  private_key_header: 'Заголовок закрытого ключа',
+  suspicious_assignment: 'Строка, похожая на значение токена или пароля',
+};
+
 export function EvidenceList({
   evidence,
   limited,
@@ -46,7 +51,10 @@ export function EvidenceList({
           return (
             <li key={ev.id}>
               <div>
-                {isSecret ? ev.secret_match_type || 'Тип совпадения не определён' : ev.description}
+                {isSecret
+                  ? (SECRET_MATCH_LABELS[ev.secret_match_type ?? ''] ??
+                    (ev.secret_match_type || 'Тип совпадения не определён'))
+                  : ev.description}
               </div>
               <MetadataList
                 fields={[

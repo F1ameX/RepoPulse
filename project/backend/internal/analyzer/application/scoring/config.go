@@ -83,8 +83,12 @@ func Default() (*Engine, error) {
 	// The bound-based rule uses the same fixed window, thresholds and weights.
 	certain := &Engine{config: activity90.config}
 	certain.config.ScoringConfigVersion = CertainActivityScoringVersion
-	current := &Engine{config: certain.config, previous: []*Engine{certain, activity90, legacy}}
-	current.config.ScoringConfigVersion = TrendSampleScoringVersion
+	trend := &Engine{config: certain.config}
+	trend.config.ScoringConfigVersion = TrendSampleScoringVersion
+	ciProof := &Engine{config: trend.config}
+	ciProof.config.ScoringConfigVersion = domain.CIRequiredProofScoringVersion
+	current := &Engine{config: ciProof.config, previous: []*Engine{ciProof, trend, certain, activity90, legacy}}
+	current.config.ScoringConfigVersion = domain.CIBranchProtectionScoringVersion
 	return current, nil
 }
 

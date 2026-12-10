@@ -34,7 +34,7 @@ func (e *Engine) CICategory(versions domain.Versions, inputs []domain.MetricInpu
 			}
 			metrics = append(metrics, metric)
 		}
-		return summarizeCategory(cfg, metrics, "CI/CD", "Балл учитывает наличие конфигурации CI, долю успешных запусков Actions и обязательные проверки основной ветки."), nil
+		return summarizeCategory(cfg, metrics, "CI/CD", "Проверяем настройку CI, запуски GitHub Actions и правила основной ветки."), nil
 	}
 	return domain.Category{}, invalid("missing CI category configuration")
 }
@@ -51,7 +51,11 @@ func (e *Engine) ciMetric(input domain.MetricInput, spec metricConfig) (domain.M
 	if spec.Normalization == "share" {
 		metric.Rule = "100 × успешные / учитываемые завершённые запуски"
 	}
-	if input.Status != "complete" {
+	sampleOnly := spec.ID == "CI_SUCCESS_RATE" && input.Status == "partial"
+	version := e.config.ScoringConfigVersion
+	provenRequired := spec.ID == "CI_REQUIRED_CHECKS" && input.Status == "partial" &&
+		(version == domain.CIRequiredProofScoringVersion || version == domain.CIBranchProtectionScoringVersion)
+	if input.Status != "complete" && !sampleOnly && !provenRequired {
 		return metric, nil
 	}
 
@@ -59,33 +63,59 @@ func (e *Engine) ciMetric(input domain.MetricInput, spec metricConfig) (domain.M
 	switch spec.Normalization {
 	case "boolean":
 		var present *bool
-		if input.Unit != "bool" || json.Unmarshal(raw, &present) != nil || present == nil {
+		if input.Unit != "bool" || json.Unmarshal(raw, &present) != nil {
+			return domain.Metric{}, invalid("CI boolean raw_value")
+		}
+		if provenRequired {
+			if present != nil && *present {
+				metric.NormalizedScore = new(100.0)
+				metric.Explanation = "Для оценки достаточно одной подтверждённой обязательной проверки."
+			}
+			if version == domain.CIBranchProtectionScoringVersion && present == nil &&
+				input.Reason != nil && input.Reason.Code == domain.CIBranchProtectionReason {
+				metric.NormalizedScore = new(100.0)
+				metric.Rule = "Подтверждённая защита ветки при закрытых настройках → 100"
+				metric.Explanation = "Балл начислен за защиту основной ветки."
+			}
+			return metric, nil
+		}
+		if present == nil {
 			return domain.Metric{}, invalid("CI boolean raw_value")
 		}
 		score := 0.0
-		metric.Explanation = "В полном дереве нет распознанной конфигурации CI, поэтому метрика даёт 0 баллов."
+		metric.Explanation = "В репозитории не найден файл настройки CI."
 		if input.ID == "CI_REQUIRED_CHECKS" {
-			metric.Explanation = "В полном наборе применимых правил основной ветки нет обязательных CI-проверок, поэтому метрика даёт 0 баллов."
+			metric.Explanation = "Правила основной ветки не требуют обязательных проверок CI."
 		}
 		if *present {
 			score = 100
-			metric.Explanation = "В дереве найдена конфигурация CI, поэтому метрика даёт 100 баллов за её наличие."
+			metric.Explanation = "В репозитории есть файл настройки CI."
 			if input.ID == "CI_REQUIRED_CHECKS" {
-				metric.Explanation = "Применимыми правилами основной ветки подтверждены обязательные CI-проверки, поэтому метрика даёт 100 баллов."
+				metric.Explanation = "В правилах основной ветки есть обязательные проверки CI."
 			}
 		}
 		metric.NormalizedScore = &score
 	case "share":
 		var share *float64
 		numerator, denominator := input.Sample.Numerator, input.Sample.Denominator
-		if input.Unit != "ratio" || json.Unmarshal(raw, &share) != nil || share == nil ||
-			numerator == nil || denominator == nil || *denominator == 0 ||
-			*numerator > *denominator || *share != float64(*numerator)/float64(*denominator) {
+		if err := json.Unmarshal(raw, &share); err != nil {
+			return domain.Metric{}, invalid("CI success raw_value")
+		}
+		if sampleOnly && share == nil {
+			return metric, nil
+		}
+		expected, ok := input.Sample.CIRunSuccessRatio()
+		if input.Unit != "ratio" || share == nil || !ok || *share != expected {
 			return domain.Metric{}, invalid("CI success sample/raw_value mismatch")
 		}
-		metric.NormalizedScore = new(*share * 100)
-		metric.Explanation = fmt.Sprintf("Успешны %d из %d учитываемых запусков GitHub Actions. Балл равен этой доле, умноженной на 100.",
-			*numerator, *denominator)
+		score := *share * 100
+		if sampleOnly {
+			metric.SampleScore = &score
+			metric.Explanation = domain.CISampleExplanation
+		} else {
+			metric.NormalizedScore = &score
+			metric.Explanation = fmt.Sprintf("Успешно завершились %d из %d запусков, взятых в расчёт.", *numerator, *denominator)
+		}
 	}
 	return metric, nil
 }

@@ -71,7 +71,7 @@ func (s *Service) FindReusableReport(ctx context.Context, verified domain.Verifi
 	if err != nil {
 		return domain.Report{}, err
 	}
-	report.PopulateDescriptions()
+	report.RefreshPresentation()
 	return report, nil
 }
 
@@ -95,6 +95,6 @@ func (s *Service) GetReport(ctx context.Context, verified domain.VerifiedContext
 	if !account && !guest {
 		return domain.Report{}, domain.ErrNotFound
 	}
-	report.PopulateDescriptions()
+	report.RefreshPresentation()
 	return report, nil
 }

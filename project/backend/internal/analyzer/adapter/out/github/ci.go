@@ -48,6 +48,9 @@ func (c *Client) CollectCI(ctx context.Context, repository domain.RepositoryMeta
 	rulesCtx, cancelRules := context.WithTimeout(ctx, timeout/2)
 	rulesBudget := ciBudget{client: c, remaining: rulesAttempts}
 	rules := rulesBudget.collectRules(rulesCtx, root, repository, &ci)
+	if rules.Status != "complete" && ci.ConfiguredRequiredChecks() == 0 {
+		ci.RequiredCheckPR = rulesBudget.pullRequestRequiredCheck(rulesCtx, root, repository, window.Until)
+	}
 	cancelRules()
 	budget := ciBudget{client: c, remaining: remaining - rulesAttempts + rulesBudget.remaining, blocked: rulesBudget.blocked}
 	actions := budget.collectActions(ctx, root, repository, window, &ci)
@@ -62,6 +65,10 @@ type ciResponse struct {
 }
 
 func (b *ciBudget) get(ctx context.Context, path string) (ciResponse, string) {
+	return b.request(ctx, http.MethodGet, path, nil)
+}
+
+func (b *ciBudget) request(ctx context.Context, method, path string, payload []byte) (ciResponse, string) {
 	for attempt := 1; ; attempt++ {
 		switch {
 		case ctx.Err() != nil:
@@ -76,7 +83,7 @@ func (b *ciBudget) get(ctx context.Context, path string) (ciResponse, string) {
 			return ciResponse{}, "GITHUB_CI_INPUT_LIMIT"
 		}
 		b.remaining--
-		body, status, headers, err := b.client.attempt(ctx, path)
+		body, status, headers, err := b.client.attemptRequest(ctx, method, path, payload)
 		response := ciResponse{body, headers, status, domain.UTC(time.Now())}
 		delay := time.Second
 		code := ""
@@ -169,6 +176,26 @@ func nextCIPage(headers http.Header, path, repoID string, page int) (bool, bool)
 	return found, true
 }
 
+const classicProtection = "настройки обязательных проверок основной ветки"
+
+func ciRequestReason(scope, operation, code string, status int) *domain.Reason {
+	reason := domain.GitHubCIReason(scope, code)
+	switch code {
+	case "GITHUB_CI_ACCESS_UNAVAILABLE":
+		if scope == domain.BranchRulesScope {
+			if status == http.StatusUnauthorized {
+				reason.Message = domain.BranchRulesAuthMessage
+			}
+			return reason
+		}
+		reason.Message = domain.GitHubRequestMessage(status, operation) +
+			" Если используется токен, проверьте доступ к репозиторию и право Actions: read."
+	case "GITHUB_CI_UPSTREAM_FAILED", "GITHUB_CI_HTTP_ERROR":
+		reason.Message = domain.GitHubRequestMessage(status, operation)
+	}
+	return reason
+}
+
 func ciSource(scope, code string, at time.Time, count, invalid, conflicts int) domain.SourceState {
 	state := domain.SourceState{Source: "github", Scope: scope, Status: "complete"}
 	if !at.IsZero() {
@@ -197,8 +224,7 @@ func ciSource(scope, code string, at time.Time, count, invalid, conflicts int) d
 	if state.ObtainedAt != nil {
 		state.Status = "partial"
 	}
-	state.Reason = &domain.Reason{Code: code, Message: "Данные GitHub CI/CD получены не полностью",
-		CannotConclude: "Нельзя делать вывод об отсутствии запусков или обязательных проверок по ограниченному источнику"}
+	state.Reason = domain.GitHubCIReason(scope, code)
 	return state
 }
 

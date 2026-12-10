@@ -84,7 +84,7 @@ HTTP публикует только модели, на которые ссыл�
 |---|---|---|---|---|---|
 | `Versions.schema` | `string` | `string` #1 | да / нет | mvp-contract-1.1.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → schema |
 | `Versions.methodology` | `string` | `string` #2 | да / нет | rhs-mvp-1.2.0 или rhs-mvp-1.1.0 для прежних анализов | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → methodology |
-| `Versions.scoring_config` | `string` | `string` #3 | да / нет | rhs-mvp-1.2.0 или rhs-mvp-1.1.0 для прежних анализов | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → scoring_config |
+| `Versions.scoring_config` | `string` | `string` #3 | да / нет | Версия конфигурации расчёта. Определяет, как рассчитываются баллы и какие источники учитываются. Например, rhs-mvp-1.2.4 учитывает подтверждённую защиту ветки при закрытых настройках проверок. | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → scoring_config |
 | `Versions.collector_profile` | `string` | `string` #4 | да / нет | github-mvp-1.1.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → collector_profile |
 | `Versions.secret_rules` | `string` | `string` #5 | да / нет | secrets-mvp-1.0.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → secret_rules |
 | `Versions.recommendation_catalog` | `string` | `string` #6 | да / нет | recommendations-mvp-1.0.0 | analyzer.analyses.versions / analyzer.snapshots.payload.versions / report.reports.payload.versions → recommendation_catalog |
@@ -96,7 +96,7 @@ HTTP публикует только модели, на которые ссыл�
 | Поле | JSON: тип и значения | protobuf: тип и номер | Обязательное в JSON / null | Описание | Хранение |
 |---|---|---|---|---|---|
 | `Reason.code` | `string` | `string` #1 | да / нет | rate_limited/timeout/insufficient_permissions/unsupported_format/volume_limit/incomplete_sample/empty_sample/not_applicable/unknown и конкретные budget codes. | analyzer.snapshots.payload / report.reports.payload (reason) → code |
-| `Reason.message` | `string` | `string` #2 | да / нет | Безопасное объяснение причины. | analyzer.snapshots.payload / report.reports.payload (reason) → message |
+| `Reason.message` | `string` | `string` #2 | да / нет | Причина ограничения с указанием источника и шага, если они известны. Для отказа в доступе словами указывается причина и, если известно, нужное право. Текст ответа внешнего сервиса и учётные данные не включаются. | analyzer.snapshots.payload / report.reports.payload (reason) → message |
 | `Reason.cannot_conclude` | `string` | `string` #3 | да / нет | Какой вывод нельзя сделать при этом ограничении. | analyzer.snapshots.payload / report.reports.payload (reason) → cannot_conclude |
 
 ## Sample

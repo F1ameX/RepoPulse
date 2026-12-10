@@ -121,10 +121,12 @@ func (b *ciBudget) collectActions(ctx context.Context, root string, repository d
 	totals := make(map[string]domain.ActionsAttempt)
 	listed := make(map[string]bool)
 	announced, code, at := -1, "", time.Time{}
+	var requestReason *domain.Reason
 	for page := 1; ; page++ {
 		response, failed := b.get(ctx, pagePath(path, filters, page))
 		if failed != "" {
 			code = failed
+			requestReason = ciRequestReason(domain.ActionsScope, "список запусков GitHub Actions", failed, response.status)
 			break
 		}
 		var payload actionsPage
@@ -201,6 +203,7 @@ backfill:
 			if failed != "" {
 				if code == "" {
 					code = failed
+					requestReason = ciRequestReason(domain.ActionsScope, "предыдущая попытка запуска GitHub Actions", failed, response.status)
 				}
 				if failed == "GITHUB_CI_OBJECT_LIMIT" || failed == "GITHUB_CI_INPUT_LIMIT" || failed == "GITHUB_CI_REQUEST_LIMIT" ||
 					ctx.Err() != nil || b.blocked != "" || b.remaining == 0 {
@@ -237,5 +240,12 @@ backfill:
 		a, b := ci.Attempts[i], ci.Attempts[j]
 		return a.RunID < b.RunID || a.RunID == b.RunID && a.Attempt < b.Attempt
 	})
-	return ciSource(domain.ActionsScope, code, at, len(ci.Attempts), sample.invalid, sample.conflicts)
+	source := ciSource(domain.ActionsScope, code, at, len(ci.Attempts), sample.invalid, sample.conflicts)
+	switch {
+	case code == domain.GitHubCIRequestLimitCode:
+		source.Reason = domain.GitHubCIReasonForSample(domain.ActionsScope, code, source.Sample)
+	case requestReason != nil && requestReason.Code == code:
+		source.Reason = requestReason
+	}
+	return source
 }

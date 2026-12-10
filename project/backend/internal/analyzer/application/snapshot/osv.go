@@ -160,8 +160,12 @@ func osvReason(code, message string) *domain.Reason {
 		message = "База уязвимостей OSV временно ограничила запросы. Проверены не все зависимости; попробуйте выполнить новый анализ позже"
 	case "OSV_UPSTREAM_FAILED", "OSV_HTTP_ERROR":
 		message = "База уязвимостей OSV вернула ошибку. Попробуйте выполнить новый анализ позже"
-	case "OSV_ATTEMPT_LIMIT", "OSV_INPUT_LIMIT", "OSV_PAGE_LIMIT", "OSV_RESPONSE_LIMIT":
-		message = "Достигнут лимит запросов или объёма данных базы OSV. Проверены не все зависимости"
+	case "OSV_ATTEMPT_LIMIT":
+		message = "RepoPulse исчерпал лимит запросов к OSV до окончания проверки зависимостей"
+	case "OSV_PAGE_LIMIT":
+		message = "Ответ OSV по одной из зависимостей занял больше страниц, чем допускает анализ"
+	case "OSV_INPUT_LIMIT", "OSV_RESPONSE_LIMIT":
+		message = "Ответы OSV превысили допустимый объём данных для анализа"
 	case "OSV_INTERRUPTED":
 		message = "Проверка по базе уязвимостей OSV прервана до завершения. Проверены не все зависимости"
 	case "OSV_INVALID_RESPONSE", "OSV_PAGE_LOOP", "OSV_INVALID_RECORD", "OSV_CONFLICTING_RECORD", "OSV_INVALID_AND_CONFLICTING_RECORDS":

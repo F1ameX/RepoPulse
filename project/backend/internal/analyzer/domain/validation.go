@@ -421,7 +421,7 @@ func (r Result) Validate(a Analysis) error {
 		for _, m := range c.Metrics {
 			if metricCategories[m.Input.ID] != c.ID || metrics[m.Input.ID] ||
 				!equalJSON(m.Input, inputs[m.Input.ID]) || !validScore(m.NormalizedScore) || !validScore(m.SampleScore) ||
-				(m.SampleScore != nil && (m.Input.ID != "ACT_TREND" || m.Input.Status != "partial" || m.NormalizedScore != nil)) {
+				(m.SampleScore != nil && ((m.Input.ID != "ACT_TREND" && m.Input.ID != "CI_SUCCESS_RATE") || m.Input.Status != "partial" || m.NormalizedScore != nil)) {
 				return invalid("report metric")
 			}
 			metrics[m.Input.ID] = true
