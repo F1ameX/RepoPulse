@@ -2,10 +2,13 @@
 package catalog
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/F1ameX/RepoPulse/project/backend/internal/analyzer/domain"
+	"golang.org/x/text/unicode/norm"
 )
 
 const Version = "recommendations-mvp-1.0.0"
@@ -84,6 +87,8 @@ func Build(r *domain.ReportData, v domain.Versions, vulnerabilities []domain.Vul
 			}
 		}
 	}
+	slices.SortFunc(findings, compareFindings)
+	slices.SortFunc(recommendations, compareRecommendations)
 	r.Findings, r.Recommendations = findings, recommendations
 	r.PopulateDescriptions()
 	r.Explanation = domain.Explanation{Mode: "deterministic_fallback", FallbackReason: new("ai_not_configured"),
@@ -92,6 +97,26 @@ func Build(r *domain.ReportData, v domain.Versions, vulnerabilities []domain.Vul
 		r.Explanation.FallbackReason = new("no_findings")
 	}
 	return nil
+}
+
+var severityRank = map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3, "informational": 4}
+var priorityRank = map[string]int{"high": 0, "middle": 1, "low": 2}
+var categoryTitle = map[string]string{
+	"activity": "Активность и регулярность", "documentation": "Документация",
+	"testing": "Тестирование", "security": "Безопасность", "ci_cd": "CI/CD",
+}
+
+func titleKey(title string) string { return strings.ToLower(norm.NFC.String(title)) }
+
+func compareFindings(a, b domain.Finding) int {
+	return cmp.Or(cmp.Compare(severityRank[a.Severity], severityRank[b.Severity]),
+		strings.Compare(titleKey(categoryTitle[a.Category]), titleKey(categoryTitle[b.Category])),
+		strings.Compare(titleKey(a.Title), titleKey(b.Title)), strings.Compare(a.ID, b.ID))
+}
+
+func compareRecommendations(a, b domain.Recommendation) int {
+	return cmp.Or(cmp.Compare(priorityRank[a.Priority], priorityRank[b.Priority]),
+		strings.Compare(titleKey(a.Title), titleKey(b.Title)), strings.Compare(a.ID, b.ID))
 }
 
 // Variants describes the only texts selectable for an existing pair.

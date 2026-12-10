@@ -91,6 +91,8 @@ func (s *Server) GetReport(ctx context.Context, request *wire.GetReportQuery) (*
 	}
 	report, err := s.reports.GetReport(ctx, verified, request.GetReportId())
 	switch {
+	case errors.Is(err, domain.ErrStorageUnavailable):
+		return nil, grpcerr.New(codes.Unavailable, "INTERNAL_ERROR", "Не удалось загрузить отчёт")
 	case errors.Is(err, domain.ErrNotFound):
 		return nil, grpcerr.New(codes.NotFound, "REPORT_NOT_FOUND", "Отчёт недоступен")
 	case errors.Is(err, models.ErrSessionRequired), errors.Is(err, models.ErrSessionExpired):

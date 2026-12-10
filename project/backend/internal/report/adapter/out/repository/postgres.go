@@ -47,7 +47,7 @@ func (p *Postgres) Get(ctx context.Context, id string) (domain.Report, string, e
 		return domain.Report{}, ownerID, domain.ErrNotFound
 	}
 	if err != nil {
-		return domain.Report{}, ownerID, errors.New("report storage unavailable")
+		return domain.Report{}, ownerID, domain.ErrStorageUnavailable
 	}
 	var report domain.Report
 	if json.Unmarshal(body, &report) != nil || report.ID != id {
