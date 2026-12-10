@@ -157,7 +157,7 @@
         },
         "code": {
           "type": "string",
-          "description": "Стабильный код первой ошибки поля. Для login/password: REQUIRED, INVALID_LENGTH, INVALID_CHARACTERS, WHITESPACE_ONLY (только password)."
+          "description": "Стабильный код первой ошибки поля. Для login/password: REQUIRED, INVALID_LENGTH, INVALID_CHARACTERS."
         },
         "message": {
           "type": "string",
@@ -874,6 +874,10 @@
           ],
           "description": "private_key_header либо suspicious_assignment; не действительность секрета.",
           "x-storage": "analyzer.snapshots.payload.inputs[].evidence[] / report.reports.payload.categories[].metrics[].input.evidence[] → secret_match_type"
+        },
+        "vulnerability_severity": {
+          "enum": ["critical", "high", "medium", "low", "None", null],
+          "description": "Уровень отдельной находки OSV, известный даже при неполном наборе ответов."
         }
       }
     },

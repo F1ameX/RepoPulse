@@ -15,7 +15,6 @@ export function validateCredentials(rawLogin: string, rawPassword: string) {
     errors.password = 'Пароль должен содержать от 15 до 128 символов';
   else if (/[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/u.test(password))
     errors.password = 'Пароль содержит недопустимые символы';
-  else if (/^ +$/.test(password)) errors.password = 'Пароль не может состоять только из пробелов';
 
   return { credentials: { login: login.toLowerCase(), password }, errors };
 }

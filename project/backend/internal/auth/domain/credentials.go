@@ -75,7 +75,7 @@ func NormalizeLogin(raw string) (string, *FieldError) {
 
 // NormalizePassword returns the NFC form of the password after checking
 // emptiness, length (15–128 code points after NFC), characters (Unicode L, M,
-// N, P, S and U+0020) and whitespace-only values. The password is never
+// N, P, S and U+0020) only. The password is never
 // trimmed, case-folded or truncated, and is never included in the error.
 func NormalizePassword(raw string) (string, *FieldError) {
 	if raw == "" {
@@ -93,9 +93,6 @@ func NormalizePassword(raw string) (string, *FieldError) {
 			return "", passwordError(CodeInvalidCharacters, "Пароль содержит недопустимые символы")
 		}
 		i += size
-	}
-	if strings.Trim(password, " ") == "" {
-		return "", passwordError(CodeWhitespaceOnly, "Пароль не может состоять только из пробелов")
 	}
 	return password, nil
 }

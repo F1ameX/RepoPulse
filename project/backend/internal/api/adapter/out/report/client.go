@@ -111,9 +111,7 @@ func (c *Client) GetReport(ctx context.Context, verified models.VerifiedContext,
 			return models.Report{}, apidomain.ErrInternal
 		}
 	}
-	if result == nil || result.ReportId != id || result.AssessmentAt == nil || result.CompletedAt == nil ||
-		result.Window == nil || result.Window.From == nil || result.Window.Until == nil || result.Repository == nil || result.Versions == nil ||
-		result.AssessmentAt.CheckValid() != nil || result.CompletedAt.CheckValid() != nil || result.Window.From.CheckValid() != nil || result.Window.Until.CheckValid() != nil {
+	if result == nil || result.ReportId != id || result.Repository == nil || result.Versions == nil {
 		return models.Report{}, apidomain.ErrInternal
 	}
 	if !validMessage(result.ProtoReflect()) {
@@ -128,7 +126,7 @@ func (c *Client) GetReport(ctx context.Context, verified models.VerifiedContext,
 	}
 	data := models.SnapshotData{Refs: []models.GitRef{}, Sources: report.Sources, Inputs: inputs, Dependencies: report.Dependencies, Vulnerabilities: []models.Vulnerability{}}
 	if data.Validate() != nil || report.Repository.Validate() != nil || report.Versions.Validate() != nil ||
-		!report.Window.Equal(report.Versions.ActivityWindow(report.AssessmentAt)) {
+		(!report.AssessmentAt.IsZero() && result.Window != nil && !report.Window.Equal(report.Versions.ActivityWindow(report.AssessmentAt))) {
 		return models.Report{}, apidomain.ErrInternal
 	}
 	return report, nil

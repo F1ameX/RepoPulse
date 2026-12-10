@@ -1,8 +1,9 @@
 package dto
 
 type CreateAnalysisRequest struct {
-	RequestID     string `json:"request_id"`
-	RepositoryURL string `json:"repository_url"`
+	RequestID        string `json:"request_id"`
+	RepositoryURL    string `json:"repository_url"`
+	ExpectedGitHubID string `json:"expected_github_id,omitempty"`
 }
 
 type CreateAnalysisResponse struct {

@@ -38,8 +38,9 @@ type ReuseStore interface {
 }
 
 type CreateAnalysisRequest struct {
-	RequestID     string
-	RepositoryURL string
+	RequestID        string
+	RepositoryURL    string
+	ExpectedGitHubID string
 }
 
 type CreateAnalysisCommand struct {
@@ -87,6 +88,9 @@ func (s *Service) CreateAnalysis(ctx context.Context, command CreateAnalysisComm
 	if !domain.ValidID(command.Request.RequestID) {
 		return domain.Analysis{}, ErrRequestID
 	}
+	if command.Request.ExpectedGitHubID != "" && !domain.ValidGitHubRepositoryID(command.Request.ExpectedGitHubID) {
+		return domain.Analysis{}, domain.ErrInvalidData
+	}
 	if err := s.versions.Validate(); err != nil || s.budget <= 0 {
 		return domain.Analysis{}, domain.ErrInvalidData
 	}
@@ -94,14 +98,15 @@ func (s *Service) CreateAnalysis(ctx context.Context, command CreateAnalysisComm
 	// The independent bounded context still keeps logging and diagnostic values.
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.budget)
 	defer cancel()
+	work = domain.WithHTTPInputBudget(work)
 	submission, fresh, err := s.store.ReserveSubmission(work, domain.Submission{
 		ID: domain.NewID(), RequestID: strings.ToLower(command.Request.RequestID), Owner: owner,
-		CanonicalURL: address.CanonicalURL(), AssessmentAt: at, State: "pending",
+		CanonicalURL: address.CanonicalURL(), ExpectedGitHubID: command.Request.ExpectedGitHubID, AssessmentAt: at, State: "pending",
 	})
 	if err != nil {
 		return domain.Analysis{}, err
 	}
-	if submission.CanonicalURL != address.CanonicalURL() {
+	if submission.CanonicalURL != address.CanonicalURL() || submission.ExpectedGitHubID != command.Request.ExpectedGitHubID {
 		return domain.Analysis{}, domain.ErrSubmissionChanged
 	}
 	if !fresh {
@@ -125,8 +130,12 @@ func (s *Service) CreateAnalysis(ctx context.Context, command CreateAnalysisComm
 		return domain.Analysis{}, domain.ErrSubmissionPending
 	}
 	repository, err := s.source.LookupForAnalysis(work, address)
-	if err == nil && repository.Validate() != nil {
-		err = domain.ErrRepositoryCheck
+	if err == nil {
+		if repository.Validate() != nil {
+			err = domain.ErrRepositoryCheck
+		} else if submission.ExpectedGitHubID != "" && repository.GitHubID != submission.ExpectedGitHubID {
+			err = domain.ErrRepositoryChanged
+		}
 	}
 	if err != nil {
 		failure := submissionError(errorCode(err))
@@ -244,6 +253,8 @@ func errorCode(err error) string {
 
 func submissionError(code string) error {
 	switch code {
+	case "REPOSITORY_CHANGED":
+		return domain.ErrRepositoryChanged
 	case "REPOSITORY_NOT_FOUND_OR_PRIVATE":
 		return domain.ErrRepositoryUnavailable
 	case "UPSTREAM_TIMEOUT":

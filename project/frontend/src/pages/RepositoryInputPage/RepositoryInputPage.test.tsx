@@ -105,7 +105,7 @@ describe('repository input and analysis launch', () => {
     expect(repositoryService.validateRepository).toHaveBeenCalledWith(raw, expect.any(AbortSignal));
     await waitFor(() => expect(repositoryService.createAnalysis).toHaveBeenCalledTimes(1));
     expect(repositoryService.createAnalysis).toHaveBeenCalledWith(
-      { request_id: expect.any(String), repository_url: raw },
+      { request_id: expect.any(String), repository_url: raw, expected_github_id: '1' },
       expect.any(AbortSignal),
     );
     await waitFor(() =>
@@ -134,6 +134,24 @@ describe('repository input and analysis launch', () => {
     enter('https://github.com/old/repo');
     submit();
     await screen.findByText('Репозиторий перемещен: owner/repo');
+  });
+
+  it('clears the successful check if the server finds a different repository at launch', async () => {
+    vi.mocked(repositoryService.validateRepository).mockResolvedValue({
+      ...valid,
+      moved_from: 'https://github.com/old/repo',
+    });
+    vi.mocked(repositoryService.createAnalysis).mockRejectedValue(
+      new ApiError('REPOSITORY_CHANGED', '', 409),
+    );
+    renderForm();
+    enter('https://github.com/old/repo');
+    submit();
+    await screen.findByText(/По этому адресу теперь находится другой репозиторий/);
+    expect(screen.queryByText(success)).toBeNull();
+    expect(screen.queryByText(/Репозиторий перемещен/)).toBeNull();
+    expect(input().value).toBe('https://github.com/old/repo');
+    expect(screen.getByLabelText('Текущий адрес').textContent).toBe('/');
   });
 
   it('blocks simultaneous submissions and disables controls while pending', async () => {

@@ -126,6 +126,38 @@ describe('FR-03 P01–P11', () => {
     expect(create.mock.calls[1][0].request_id).toBe(firstId);
   });
 
+  it('restores a validated GitHub ID and sends it again with the same request ID', async () => {
+    const validate = vi
+      .spyOn(repositoryService, 'validateRepository')
+      .mockResolvedValue({ repository: okResponse.repository, moved_from: null });
+    const create = vi
+      .spyOn(repositoryService, 'createAnalysis')
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce(okResponse);
+    const scope = '/analysis/previous';
+    const first = renderHook(() => useAnalysisSubmission({ scope }));
+    await act(async () => {
+      first.result.current.retryNew(URL_UNDER_TEST);
+      await flush();
+    });
+    const payload = create.mock.calls[0][0];
+    expect(payload.expected_github_id).toBe(okResponse.repository.github_id);
+    first.unmount();
+
+    const second = renderHook(() => useAnalysisSubmission({ scope }));
+    await act(async () => {
+      await flush();
+    });
+    expect(second.result.current.state.kind).toBe('unknown');
+    await act(async () => {
+      second.result.current.retrySame();
+      await flush();
+    });
+    expect(create.mock.calls[1][0]).toEqual(payload);
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(second.result.current.state.kind).toBe('accepted');
+  });
+
   it('P07: retryNew generates a new request_id and revalidates URL', async () => {
     vi.spyOn(repositoryService, 'createAnalysis').mockReturnValue(new Promise(() => {}));
     const validate = vi

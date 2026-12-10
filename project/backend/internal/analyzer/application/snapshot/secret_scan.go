@@ -55,8 +55,7 @@ func (c SecretScanCollector) Collect(ctx context.Context, a domain.Analysis, git
 
 func unavailableScan(code string) Collection {
 	key := Source{Name: "git", Scope: "secret_history"}
-	reason := &domain.Reason{Code: code, Message: "Результат сканирования секретов недоступен",
-		CannotConclude: "Нельзя подтвердить отсутствие потенциальных секретов"}
+	reason := domain.SecretScanReason(code)
 	return Collection{
 		Sources: []domain.SourceState{{Source: key.Name, Scope: key.Scope, Status: "unavailable", Reason: reason}},
 		Inputs:  []Input{{Value: domain.MetricInput{ID: "SEC_SECRETS", Unit: "secret_scan", Status: "unavailable", Reason: reason}, Sources: []Source{key}}},

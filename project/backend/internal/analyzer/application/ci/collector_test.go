@@ -78,17 +78,17 @@ func TestRequiredChecksProofScoresPartialInput(t *testing.T) {
 		score                      *float64
 	}{
 		{name: "positive PR", version: domain.CIRequiredProofScoringVersion, status: "partial", raw: "true",
-			proof: &domain.PullRequestCheck{Number: 17, HeadSHA: strings.Repeat("a", 40), ObtainedAt: at}, score: new(100.0)},
+			proof: &domain.PullRequestCheck{Number: 17, HeadSHA: strings.Repeat("a", 40), ObtainedAt: at}},
 		{name: "confirmed public rule", version: domain.CIRequiredProofScoringVersion, status: "partial", raw: "true",
-			checks: []domain.BranchRule{{Type: "required_status_checks", RequiredChecks: 1}}, score: new(100.0)},
+			checks: []domain.BranchRule{{Type: "required_status_checks", RequiredChecks: 1}}},
 		{name: "no positive proof", version: domain.CIBranchProtectionScoringVersion, status: "partial", raw: "null"},
 		{name: "protected branch with closed settings", version: domain.CIBranchProtectionScoringVersion, status: "partial", raw: "null",
-			protectedAt: &at, wantProtection: true, score: new(100.0)},
+			protectedAt: &at, wantProtection: true},
 		{name: "protected branch with timeout", version: domain.CIBranchProtectionScoringVersion, status: "partial", raw: "null",
 			protectedAt: &at, rulesCode: "GITHUB_CI_TIMEOUT"},
 		{name: "protected branch in older snapshot", version: domain.CIRequiredProofScoringVersion, status: "partial", raw: "null", protectedAt: &at},
 		{name: "PR proof takes precedence over branch protection", version: domain.CIBranchProtectionScoringVersion, status: "partial", raw: "true",
-			protectedAt: &at, proof: &domain.PullRequestCheck{Number: 17, HeadSHA: strings.Repeat("a", 40), ObtainedAt: at}, score: new(100.0)},
+			protectedAt: &at, proof: &domain.PullRequestCheck{Number: 17, HeadSHA: strings.Repeat("a", 40), ObtainedAt: at}},
 		{name: "old version", version: scoring.TrendSampleScoringVersion, status: "partial", raw: "null",
 			proof: &domain.PullRequestCheck{Number: 17, HeadSHA: strings.Repeat("a", 40), ObtainedAt: at}},
 		{name: "confirmed absence", version: domain.CIRequiredProofScoringVersion, status: "complete", raw: "false", score: new(0.0)},
@@ -134,13 +134,13 @@ func TestRequiredChecksProofScoresPartialInput(t *testing.T) {
 				evidence := metric.Input.Evidence
 				if metric.Input.Reason.Code != domain.CIBranchProtectionReason || len(evidence) != 1 ||
 					evidence[0].URL == nil || *evidence[0].URL != "https://github.com/owner/repo/branches" ||
-					category.Coverage.Calculated != 2 || !metric.Input.ObservedAt.Equal(at) {
+					category.Coverage.Calculated != 1 || !metric.Input.ObservedAt.Equal(at) {
 					t.Fatalf("incorrect branch protection evidence or coverage: %+v, %+v", metric.Input, category.Coverage)
 				}
 			}
-			if tc.proof != nil && tc.score != nil {
+			if tc.proof != nil && tc.raw == "true" {
 				if e := metric.Input.Evidence; len(e) != 1 || e[0].URL == nil || *e[0].URL != "https://github.com/owner/repo/pull/17" ||
-					e[0].Revision == nil || *e[0].Revision != tc.proof.HeadSHA || metric.Input.Sample.Total != nil || category.Coverage.Calculated != 2 {
+					e[0].Revision == nil || *e[0].Revision != tc.proof.HeadSHA || metric.Input.Sample.Total != nil || category.Coverage.Calculated != 1 {
 					t.Fatalf("incorrect PR evidence or coverage: %+v, %+v", metric.Input, category.Coverage)
 				}
 			}

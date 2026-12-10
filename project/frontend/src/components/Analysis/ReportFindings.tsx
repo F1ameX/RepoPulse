@@ -225,12 +225,14 @@ export function ReportFindings({
   explanationMode?: ReactNode;
 }) {
   const prefix = useId();
-  const findingsValid = validFindings(report.findings);
+  const savedFindings = report.findings;
+  const savedRecommendations = report.recommendations;
+  const findingsValid = validFindings(savedFindings);
   const recommendationsValid =
-    validRecommendations(report.recommendations) &&
-    (!findingsValid || report.findings.length > 0 || report.recommendations.length === 0);
-  const findings = findingsValid ? sortFindings(report.findings) : [];
-  const recommendations = recommendationsValid ? sortRecommendations(report.recommendations) : [];
+    validRecommendations(savedRecommendations) &&
+    (!findingsValid || savedFindings.length > 0 || savedRecommendations.length === 0);
+  const findings = findingsValid ? sortFindings(savedFindings) : [];
+  const recommendations = recommendationsValid ? sortRecommendations(savedRecommendations) : [];
   const scope = findingsScope(report);
   const findingAnchor = (id: string) => `${prefix}-finding-${encodeURIComponent(id)}`;
   const recommendationAnchor = (id: string) => `${prefix}-recommendation-${encodeURIComponent(id)}`;

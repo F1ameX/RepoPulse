@@ -80,6 +80,12 @@ func TestCompletenessAndRedaction(t *testing.T) {
 			if input.Status != tc.want || (tc.want == "partial" && input.Reason == nil) {
 				t.Fatalf("%+v", input)
 			}
+			if tc.history == "complete" && (input.Sample.Total == nil || *input.Sample.Total != 1) {
+				t.Fatal("known history size was not preserved")
+			}
+			if tc.want == "partial" && tc.history == "complete" && *input.Sample.Collected != 0 {
+				t.Fatal("a revision with skipped files was counted as verified")
+			}
 			if err := input.Validate(); err != nil {
 				t.Fatal(err)
 			}

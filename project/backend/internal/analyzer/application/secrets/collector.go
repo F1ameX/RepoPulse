@@ -4,6 +4,7 @@ package secrets
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -20,7 +21,6 @@ const RulesVersion = "secrets-mvp-1.0.0"
 type historyReader interface {
 	HistoryTree(context.Context, string) ([]domain.GitFile, error)
 }
-type reasonError interface{ ReasonCode() string }
 
 var assignment = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_])(?:password|passwd|secret|api_key|token)\s*[:=]\s*(?:"[^"\r\n]{8,128}"|'[^'\r\n]{8,128}')`)
 var privateKey = regexp.MustCompile(`(?m)^-----BEGIN (?:PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|OPENSSH PRIVATE KEY)-----\r?$`)
@@ -59,9 +59,11 @@ func Collect(ctx context.Context, a domain.Analysis, session worker.GitSession) 
 		}
 	}
 	data := session.Data()
+	historyComplete := true
 	for _, scope := range []string{"refs", "history"} {
 		index := slices.IndexFunc(data.Sources, func(s domain.SourceState) bool { return s.Source == "git" && s.Scope == scope })
 		if index < 0 || data.Sources[index].Status != "complete" {
+			historyComplete = false
 			fail("SECRET_HISTORY_INCOMPLETE")
 			if index >= 0 && data.Sources[index].Reason != nil {
 				failCode := data.Sources[index].Reason.Code
@@ -89,6 +91,7 @@ func Collect(ctx context.Context, a domain.Analysis, session worker.GitSession) 
 	})
 	// Cache only match types per object. Repeated historical paths retain their revision.
 	cache := map[string][]string{}
+	unreadable := map[string]bool{}
 	bytesRead := int64(0)
 	totalMatches := 0
 scan:
@@ -102,8 +105,15 @@ scan:
 		}
 		files, err := reader.HistoryTree(ctx, commit.SHA)
 		if err != nil {
-			fail("SECRET_TREE_UNAVAILABLE")
-			break
+			var r interface{ ReasonCode() string }
+			if ctx.Err() != nil {
+				fail("SECRET_TIME_LIMIT")
+			} else if errors.As(err, &r) {
+				fail(r.ReasonCode())
+			} else {
+				fail("SECRET_TREE_UNAVAILABLE")
+			}
+			continue
 		}
 		slices.SortFunc(files, func(a, b domain.GitFile) int {
 			if a.Path < b.Path {
@@ -114,22 +124,30 @@ scan:
 			}
 			return 0
 		})
+		commitChecked := true
 		for _, file := range files {
 			if ctx.Err() != nil {
 				fail("SECRET_TIME_LIMIT")
 				break scan
 			}
 			if file.Mode == "160000" {
+				commitChecked = false
 				fail("SECRET_SUBMODULE_UNREAD")
 				continue
 			}
 			if !domain.ValidEvidencePath(file.Path) {
+				commitChecked = false
 				fail("SECRET_PATH_UNSUPPORTED")
+				continue
+			}
+			if unreadable[file.ObjectSHA] {
+				commitChecked = false
 				continue
 			}
 			kinds, seen := cache[file.ObjectSHA]
 			if !seen {
 				if file.Size < 0 {
+					commitChecked = false
 					fail("SECRET_BLOB_UNREAD")
 					continue
 				}
@@ -145,15 +163,17 @@ scan:
 				bytesRead += int64(len(body))
 				if err != nil {
 					reason := "SECRET_BLOB_UNREAD"
-					if r, ok := err.(reasonError); ok {
+					var r interface{ ReasonCode() string }
+					if errors.As(err, &r) {
 						reason = r.ReasonCode()
 					}
 					fail(reason)
 					break scan
 				}
 				if bytes.IndexByte(body, 0) >= 0 || !utf8.Valid(body) {
+					commitChecked = false
 					fail("SECRET_BINARY_CONTENT")
-					cache[file.ObjectSHA] = nil
+					unreadable[file.ObjectSHA] = true
 					continue
 				}
 				kinds = MatchTypes(body)
@@ -174,19 +194,21 @@ scan:
 				}
 			}
 		}
-		collected++
+		if commitChecked {
+			collected++
+		}
 	}
 	if ctx.Err() != nil {
 		fail("SECRET_TIME_LIMIT")
 	}
 	source.Sample.Collected = &collected
+	if historyComplete {
+		source.Sample.Total = new(len(commits))
+	}
 	if code != "" {
 		source.Status = "partial"
-		source.Reason = &domain.Reason{Code: code, Message: "Скан истории на потенциальные секреты ограничен или прерван",
-			CannotConclude: "Совпадения могут быть и в непроверенных коммитах"}
+		source.Reason = domain.SecretScanReason(code)
 	} else {
-		total := len(commits)
-		source.Sample.Total = &total
 		input.RawValue = domain.NewIntegerScalar(matches)
 		input.EvidenceTotal = &totalMatches
 		source.Sample.Numerator, source.Sample.Denominator = &exact, &matches

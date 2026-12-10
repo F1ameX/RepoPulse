@@ -123,6 +123,9 @@ func (m MetricInput) Validate() error {
 			return invalid("evidence")
 		}
 		seen[e.ID] = true
+		if e.VulnerabilitySeverity != nil && (e.Source != "osv" || e.Kind != "advisory" || e.VulnerabilityID == nil || !slices.Contains([]string{"critical", "high", "medium", "low", "None"}, *e.VulnerabilitySeverity)) {
+			return invalid("vulnerability evidence severity")
+		}
 		if e.SecretMatchType != nil && e.Kind != "secret_match" {
 			return invalid("secret evidence kind")
 		}
@@ -341,6 +344,7 @@ func NewResult(a Analysis, snapshotID, reportID string, at time.Time, data Snaps
 	if data.GitHubCI != nil {
 		copied.Data.GitHubCI = data.GitHubCI.Clone()
 	}
+	copied.Report.Explanation.ParametersFingerprint = report.Explanation.ParametersFingerprint
 	data, report = copied.Data, copied.Report
 	normalizeSnapshotData(&data)
 	snapshot := Snapshot{ID: snapshotID, AnalysisID: a.ID, Owner: a.Owner, Repository: a.Repository,

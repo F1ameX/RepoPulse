@@ -398,7 +398,7 @@ func TestActivityReportRetainsPinnedObservationWithoutHistory(t *testing.T) {
 	}
 }
 
-func TestActivityReportPublishesProvenPartialScores(t *testing.T) {
+func TestActivityReportPreservesPartialObservationsWithoutScores(t *testing.T) {
 	a := runningAnalysis(t)
 	a.Versions.Methodology = domain.Activity90Methodology
 	a.Versions.ScoringConfig = scoring.CertainActivityScoringVersion
@@ -423,13 +423,13 @@ func TestActivityReportPublishesProvenPartialScores(t *testing.T) {
 		t.Fatal(err)
 	}
 	category := output.Report.Categories[0]
-	if category.Coverage.Calculated != 2 || category.Coverage.Partial != 3 || category.Score == nil || *category.Score != 100 ||
-		category.EffectiveWeight == nil || output.Report.OverallScore == nil || category.Metrics[2].NormalizedScore != nil {
-		t.Fatalf("proven bounds did not contribute to the report: %+v", category)
+	if category.Coverage.Calculated != 0 || category.Coverage.Partial != 3 || category.Score != nil ||
+		category.EffectiveWeight != nil || category.Metrics[2].NormalizedScore != nil {
+		t.Fatalf("partial observations changed report scoring: %+v", category)
 	}
 	for _, metric := range category.Metrics[:2] {
-		if metric.Input.Status != "partial" || metric.NormalizedScore == nil || *metric.NormalizedScore != 100 {
-			t.Fatalf("expected a proven score with partial data: %+v", metric)
+		if metric.Input.Status != "partial" || metric.NormalizedScore != nil {
+			t.Fatalf("partial input must have no score: %+v", metric)
 		}
 	}
 	snapshot, err := domain.NewResult(a, domain.NewID(), domain.NewID(), a.AssessmentAt, output.Snapshot, output.Report)
@@ -440,7 +440,7 @@ func TestActivityReportPublishesProvenPartialScores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if replayed.Score == nil || *replayed.Score != 100 || replayed.Coverage != category.Coverage {
+	if replayed.Score != nil || replayed.Coverage != category.Coverage {
 		t.Fatalf("replayed activity changed score or coverage: %+v", replayed)
 	}
 }

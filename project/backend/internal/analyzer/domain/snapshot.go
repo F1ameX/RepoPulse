@@ -95,18 +95,19 @@ type Vulnerability struct {
 
 // Evidence intentionally has no source line, match value, password or token field.
 type Evidence struct {
-	ID              string      `json:"id"`
-	Source          string      `json:"source"`
-	Kind            string      `json:"kind"`
-	Description     string      `json:"description"`
-	Path            *string     `json:"path"`
-	Revision        *string     `json:"revision"`
-	URL             *string     `json:"url"`
-	RunID           *string     `json:"run_id"`
-	Attempt         *int        `json:"attempt"`
-	Dependency      *Dependency `json:"dependency"`
-	VulnerabilityID *string     `json:"vulnerability_id"`
-	SecretMatchType *string     `json:"secret_match_type"`
+	ID                    string      `json:"id"`
+	Source                string      `json:"source"`
+	Kind                  string      `json:"kind"`
+	Description           string      `json:"description"`
+	Path                  *string     `json:"path"`
+	Revision              *string     `json:"revision"`
+	URL                   *string     `json:"url"`
+	RunID                 *string     `json:"run_id"`
+	Attempt               *int        `json:"attempt"`
+	Dependency            *Dependency `json:"dependency"`
+	VulnerabilityID       *string     `json:"vulnerability_id"`
+	SecretMatchType       *string     `json:"secret_match_type"`
+	VulnerabilitySeverity *string     `json:"vulnerability_severity,omitempty"`
 }
 
 type ExcludedCount struct {

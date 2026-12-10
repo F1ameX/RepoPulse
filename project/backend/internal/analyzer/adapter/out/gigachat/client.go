@@ -131,6 +131,35 @@ func validEndpoint(value string) bool {
 
 func (c *Client) Configured() bool { return strings.TrimSpace(c.config.Credentials) != "" }
 
+// ConfigurationFingerprint is shared with the preflight service. Credentials
+// and TLS material are never included in the hash input.
+func ConfigurationFingerprint(cfg Config, account string, versions domain.Versions) string {
+	if account == "" {
+		return domain.DeterministicExplanationFingerprint(versions)
+	}
+	if cfg.Endpoint == "" {
+		cfg.Endpoint = DefaultEndpoint
+	}
+	if cfg.Model == "" {
+		cfg.Model = DefaultModel
+	}
+	if cfg.Scope == "" {
+		cfg.Scope = DefaultScope
+	}
+	if cfg.OAuthEndpoint == "" {
+		cfg.OAuthEndpoint = DefaultOAuthEndpoint
+	}
+	return *domain.DatasetFingerprint([8]string{cfg.Endpoint, cfg.OAuthEndpoint, cfg.Model, cfg.Scope, account,
+		versions.RecommendationCatalog, versions.ExplanationSchema, versions.Prompt})
+}
+
+func (c *Client) FreshnessFingerprint(versions domain.Versions) string {
+	if !c.Configured() {
+		return domain.DeterministicExplanationFingerprint(versions)
+	}
+	return ConfigurationFingerprint(c.config, c.account, versions)
+}
+
 func (c *Client) Select(ctx context.Context, input explanation.Request) (explanation.Response, error) {
 	var result explanation.Response
 	if !c.Configured() {
@@ -188,11 +217,12 @@ func (c *Client) Select(ctx context.Context, input explanation.Request) (explana
 		}
 		return result, explanation.ErrBudget
 	}
+	result.Model = &c.config.Model // The request is about to be sent, even if no reply arrives.
 	response, err := c.http.Do(req)
 	if err != nil {
 		return result, networkError(ctx, err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	// Limit the envelope as well as charging its bytes against the shared budget.
 	body, err := domain.ReadHTTPResponse(ctx, io.LimitReader(response.Body, responseLimit+1), response.ContentLength)
 	if err != nil || len(body) > responseLimit {
@@ -222,7 +252,7 @@ func (c *Client) Select(ctx context.Context, input explanation.Request) (explana
 	if knownModel(c.config.Model, envelope.Model) {
 		result.Model = &envelope.Model
 	}
-	if result.Model == nil || len(envelope.Choices) != 1 || envelope.Choices[0].FinishReason != "stop" ||
+	if !knownModel(c.config.Model, envelope.Model) || len(envelope.Choices) != 1 || envelope.Choices[0].FinishReason != "stop" ||
 		envelope.Choices[0].Message.Role != "assistant" || envelope.Choices[0].Message.Content == "" {
 		return result, explanation.ErrInvalidResponse
 	}

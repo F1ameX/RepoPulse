@@ -87,6 +87,8 @@ message Report {
   repeated Finding findings = 16;
   repeated Recommendation recommendations = 17;
   Explanation explanation = 18;
+  bool findings_unavailable = 19;
+  bool recommendations_unavailable = 20;
 }
 
 message ReportSummary {

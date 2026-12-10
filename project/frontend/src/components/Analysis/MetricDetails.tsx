@@ -213,6 +213,33 @@ export function MetricDetails({
           </div>
         )}
 
+        {input.id === 'SEC_VULN_RISK' &&
+          input.raw_value === null &&
+          input.evidence.some((item) => item.vulnerability_id) && (
+            <div className={styles.hint}>
+              Известные находки:{' '}
+              {(
+                [
+                  ['critical', 'критические'],
+                  ['high', 'высокие'],
+                  ['medium', 'средние'],
+                  ['low', 'низкие'],
+                  ['None', 'без уровня опасности'],
+                  [null, 'уровень неизвестен'],
+                ] as const
+              )
+                .map(([level, label]) => {
+                  const count = input.evidence.filter(
+                    (item) =>
+                      item.vulnerability_id && (item.vulnerability_severity ?? null) === level,
+                  ).length;
+                  return count > 0 ? label + ' — ' + count : null;
+                })
+                .filter(Boolean)
+                .join(', ')}
+              .
+            </div>
+          )}
         {input.id === 'SEC_VULN_RISK' && input.raw_value === null && (
           <div className={styles.hint} style={{ marginBottom: '8px' }}>
             Риск не рассчитан: недостаточно данных для оценки; неизвестная версия или уровень OSV не

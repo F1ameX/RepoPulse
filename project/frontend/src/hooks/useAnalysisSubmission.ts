@@ -64,6 +64,7 @@ interface SubmissionPayload {
   check?: boolean;
   sent?: boolean;
   movedTo?: string;
+  expectedGitHubId?: string;
 }
 
 export interface UseAnalysisSubmissionOptions {
@@ -246,6 +247,7 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
             controller.signal,
           );
           if (attemptRef.current !== attempt) return;
+          payload.expectedGitHubId = checked.repository.github_id;
           setValidated(checked);
           validatedAt = performance.now();
           payload.movedTo = checked?.moved_from
@@ -263,6 +265,7 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
           {
             repository_url: payload.url,
             request_id: payload.requestId,
+            ...(payload.expectedGitHubId ? { expected_github_id: payload.expectedGitHubId } : {}),
           },
           controller.signal,
         );
@@ -311,6 +314,7 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
 
         setIsChecking(false);
         const errorCode = error instanceof ApiError ? error.code : 'INTERNAL_ERROR';
+        if (errorCode === 'REPOSITORY_CHANGED') setValidated(null);
         const code =
           revalidate && !payload.sent && isTemporaryCode(errorCode)
             ? 'REPOSITORY_CHECK_FAILED'
@@ -360,9 +364,9 @@ export function useAnalysisSubmission(options?: UseAnalysisSubmissionOptions) {
   );
 
   const submit = useCallback(
-    (url: string) => {
+    (url: string, expectedGitHubId?: string) => {
       if (state.kind === 'submitting') return;
-      void run({ requestId: crypto.randomUUID(), url });
+      void run({ requestId: crypto.randomUUID(), url, expectedGitHubId });
     },
     [run, state.kind],
   );

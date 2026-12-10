@@ -233,6 +233,9 @@ func (r *Reader) open(ctx context.Context, metadata domain.RepositoryMetadata, e
 	}
 	defer closeProxy()
 	advertised, remoteErr := s.command(acquire, "", r.limits.Bytes, "ls-remote", "--symref", local, "HEAD", "refs/heads/*", "refs/tags/*")
+	if _, code := transport.state(); remoteErr != nil && code == domain.FailureRepositoryUnavailable {
+		return nil, &readError{code}
+	}
 	head, headSHA, refs, parseErr := parseRefs(advertised)
 	s.data.Refs = refs
 	if s.data.Repository.DefaultBranch == nil && strings.HasPrefix(head, "refs/heads/") {
