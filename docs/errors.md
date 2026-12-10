@@ -24,6 +24,7 @@ request_id отправки остаётся у клиента и в submissions
 | REPOSITORY_CHECK_FAILED | 503 | UNAVAILABLE | Не удалось проверить доступность репозитория. Повторите попытку позже |
 | UPSTREAM_RATE_LIMITED | 503 | RESOURCE_EXHAUSTED | Лимит источника; 403 rate-limit не превращается в «репозитория нет» |
 | UPSTREAM_TIMEOUT | 504 | DEADLINE_EXCEEDED | Источник не ответил вовремя |
+| REPOSITORY_CHANGED | 409 | FAILED_PRECONDITION | GitHub ID при запуске отличается от подтверждённого при проверке URL |
 | SUBMISSION_CHANGED | 409 | ALREADY_EXISTS | Запрос изменён. Отправьте его заново |
 | SUBMISSION_PENDING | 409 | ABORTED | Исходная отправка ещё проверяется. Безопасный повтор с тем же request_id; новый job не создаётся |
 | ANALYSIS_NOT_FOUND | 404 | NOT_FOUND | Анализ недоступен; неверный ID/чужой/отсутствующий объект одинаковы |
@@ -35,7 +36,7 @@ request_id отправки остаётся у клиента и в submissions
 | METHOD_NOT_ALLOWED | 405 | UNIMPLEMENTED | Неподдерживаемый HTTP-метод, Allow header |
 | NOT_IMPLEMENTED | 501 | UNIMPLEMENTED | Только существующий каркас; не подтверждает готовность функции |
 
-ANALYSIS_FAILED, BUDGET_EXCEEDED, REPORT_SAVE_FAILED — коды терминального
+ANALYSIS_FAILED, BUDGET_EXCEEDED, REPORT_SAVE_FAILED, REPOSITORY_UNAVAILABLE_AFTER_ACCEPTANCE — коды терминального
 AnalysisStatus.error. Чтение сохранённого failed-статуса само возвращает HTTP 200.
 Сбой чтения статуса/отчёта возвращает транспортную ошибку и не меняет анализ.
 Исполнитель сохраняет только разрешённые коды и безопасные сообщения, без
@@ -46,6 +47,7 @@ stderr Git, DSN, исходных текстов и провайдерских �
 лимит времени даёт BUDGET_EXCEEDED, а лимит объёма — ANALYSIS_FAILED с сообщением
 «Репозиторий превышает ограничения анализа» по FR-05. Если источники не дали
 пригодных данных, ANALYSIS_FAILED сопровождается сообщением «Не удалось получить данные для анализа».
+Если Git подтвердил, что репозиторий стал недоступен после запуска, сохраняется отдельная причина REPOSITORY_UNAVAILABLE_AFTER_ACCEPTANCE.
 Для неизвестной причины используется «Не удалось завершить анализ».
 Примеры: [лимит времени Git](../contracts/examples/analysis-failed-git-time-limit.json)
 и [лимит размера Git](../contracts/examples/analysis-failed-git-size-limit.json).
@@ -80,7 +82,6 @@ password. Проверки поля идут в порядке пустота �
 | password | REQUIRED | Укажите пароль |
 | password | INVALID_LENGTH | Пароль должен содержать от 15 до 128 символов |
 | password | INVALID_CHARACTERS | Пароль содержит недопустимые символы |
-| password | WHITESPACE_ONLY | Пароль не может состоять только из пробелов |
 
 Отказ входа и сбой входа различаются: неизвестный login и неверный пароль дают
 INVALID_CREDENTIALS (401), а сбой БД, хэша пароля или Auth — INTERNAL_ERROR (500)

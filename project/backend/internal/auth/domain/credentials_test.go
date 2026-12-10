@@ -74,7 +74,7 @@ func TestNormalizePassword(t *testing.T) {
 		{"zero width space (format)", validPassword + "\u200b", "", CodeInvalidCharacters},
 		{"control character", validPassword + "\x00", "", CodeInvalidCharacters},
 		{"invalid UTF-8", validPassword + "\xff", "", CodeInvalidCharacters},
-		{"only spaces", strings.Repeat(" ", 15), "", CodeWhitespaceOnly},
+		{"only spaces", strings.Repeat(" ", 15), strings.Repeat(" ", 15), ""},
 		{"short only spaces fails length first", "   ", "", CodeInvalidLength},
 		{"long tab fails characters before spaces", strings.Repeat(" ", 14) + "\t", "", CodeInvalidCharacters},
 	}

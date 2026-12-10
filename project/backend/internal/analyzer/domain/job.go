@@ -15,6 +15,7 @@ type FailureField struct {
 }
 
 const FailureNoUsefulData = "NO_USEFUL_DATA"
+const FailureRepositoryUnavailable = "REPOSITORY_UNAVAILABLE_AFTER_ACCEPTANCE"
 
 const (
 	gitSizeLimitMessage = "Репозиторий превышает ограничения анализа"
@@ -43,6 +44,8 @@ func Failure(code, traceID string) AnalysisFailure {
 		message = "Превышено время анализа"
 	case isGitSizeLimit(code):
 		code, message = "ANALYSIS_FAILED", gitSizeLimitMessage
+	case code == FailureRepositoryUnavailable:
+		message = "Репозиторий стал недоступен после запуска анализа"
 	case code == FailureNoUsefulData:
 		code, message = "ANALYSIS_FAILED", noUsefulDataMessage
 	case code == "REPORT_SAVE_FAILED":

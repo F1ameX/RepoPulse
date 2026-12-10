@@ -43,6 +43,11 @@ services:
       COOKIE_SECURE: "false"
       ANALYZER_DATABASE_URL: postgres://repopulse:repopulse@postgres:5432/repopulse?sslmode=disable
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GIGACHAT_ACCOUNT_ID: ${GIGACHAT_ACCOUNT_ID:-}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2}
+      GIGACHAT_ENDPOINT: ${GIGACHAT_ENDPOINT:-https://api.giga.chat/v1/chat/completions}
+      GIGACHAT_OAUTH_ENDPOINT: ${GIGACHAT_OAUTH_ENDPOINT:-https://ngw.devices.sberbank.ru:9443/api/v2/oauth}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       ANALYZER_VERSIONS: >-
         {"schema":"mvp-contract-1.1.0","methodology":"rhs-mvp-1.2.0","scoring_config":"rhs-mvp-1.2.4","collector_profile":"github-mvp-1.2.0","secret_rules":"secrets-mvp-1.0.0","recommendation_catalog":"recommendations-mvp-1.0.0","explanation_schema":"catalog-selection-1.0.0","prompt":"catalog-selection-1.0.0"}
     depends_on:

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -15,22 +16,33 @@ func (p *Postgres) ReserveSubmission(ctx context.Context, requested domain.Submi
 	if requested.Owner.Validate() != nil || !domain.ValidID(requested.ID) || !domain.ValidID(requested.RequestID) {
 		return domain.Submission{}, false, domain.ErrInvalidData
 	}
-	tag, err := p.pool.Exec(ctx, `INSERT INTO analyzer.submissions
-		(id,owner_id,request_id,canonical_url,assessment_at,state)
-		VALUES ($1,$2,$3,$4,$5,'pending') ON CONFLICT (owner_id,request_id) DO NOTHING`,
-		requested.ID, requested.Owner.ID, requested.RequestID, requested.CanonicalURL, requested.AssessmentAt)
-	if err != nil {
-		return domain.Submission{}, false, fmt.Errorf("reserve submission: %w", err)
-	}
-	if tag.RowsAffected() == 1 {
+	// The lease exceeds the bounded preflight and its final write. Taking
+	// over replaces the reservation ID, fencing out the abandoned handler.
+	var at time.Time
+	err := p.pool.QueryRow(ctx, `INSERT INTO analyzer.submissions AS s
+		(id,owner_id,request_id,canonical_url,assessment_at,state,expected_github_id,lease_until)
+		VALUES ($1,$2,$3,$4,$5,'pending',$6,now()+interval '60 seconds')
+		ON CONFLICT (owner_id,request_id) DO UPDATE
+		SET id=EXCLUDED.id,lease_until=EXCLUDED.lease_until
+		WHERE s.state='pending' AND s.analysis_id IS NULL
+			AND (s.lease_until IS NULL OR s.lease_until <= now())
+			AND s.canonical_url=EXCLUDED.canonical_url AND s.expected_github_id=EXCLUDED.expected_github_id
+		RETURNING assessment_at`,
+		requested.ID, requested.Owner.ID, requested.RequestID, requested.CanonicalURL, requested.AssessmentAt, requested.ExpectedGitHubID).Scan(&at)
+	if err == nil {
+		requested.AssessmentAt = domain.UTC(at)
 		return requested, true, nil
 	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return domain.Submission{}, false, fmt.Errorf("reserve submission: %w", err)
+	}
+
 	var stored domain.Submission
 	var failure []byte
 	stored.Owner = requested.Owner
-	err = p.pool.QueryRow(ctx, `SELECT id::text,request_id::text,canonical_url,assessment_at,state,analysis_id::text,error
+	err = p.pool.QueryRow(ctx, `SELECT id::text,request_id::text,canonical_url,assessment_at,state,analysis_id::text,error,expected_github_id
 		FROM analyzer.submissions WHERE owner_id=$1 AND request_id=$2`, requested.Owner.ID, requested.RequestID).
-		Scan(&stored.ID, &stored.RequestID, &stored.CanonicalURL, &stored.AssessmentAt, &stored.State, &stored.AnalysisID, &failure)
+		Scan(&stored.ID, &stored.RequestID, &stored.CanonicalURL, &stored.AssessmentAt, &stored.State, &stored.AnalysisID, &failure, &stored.ExpectedGitHubID)
 	if err != nil {
 		return domain.Submission{}, false, fmt.Errorf("read reserved submission: %w", err)
 	}
@@ -105,6 +117,19 @@ func (p *Postgres) RejectSubmission(ctx context.Context, id string, failure doma
 		return domain.ErrInvalidTransition
 	}
 	return nil
+}
+
+// This only avoids unnecessary I/O. It cannot select a report for reuse.
+func (p *Postgres) HasFreshnessCandidate(ctx context.Context, a domain.Analysis) (bool, error) {
+	var found bool
+	err := p.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT FROM analyzer.analyses a JOIN report.reports r ON r.id=a.report_id AND r.owner_id=a.owner_id
+		WHERE a.owner_id=$1 AND a.canonical_url=$2 AND a.assessment_at=$3
+			AND a.window_from=$4 AND a.window_until=$5 AND a.status='completed'
+			AND a.repository->>'commit_sha'=$6 AND a.repository->>'github_id'=$7 AND r.freshness_confirmed)`,
+		a.Owner.ID, a.Repository.CanonicalURL, a.AssessmentAt, a.Window.From, a.Window.Until,
+		a.Repository.CommitSHA, a.Repository.GitHubID).Scan(&found)
+	return found, err
 }
 
 // ReuseSubmission links only this pending reservation to the original result.

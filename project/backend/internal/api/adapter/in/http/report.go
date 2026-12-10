@@ -105,7 +105,22 @@ func getReport(reports ReportService, resolver ContextResolver) http.HandlerFunc
 				metric.SampleScore = publicScore(metric.SampleScore)
 			}
 		}
-		writeJSON(w, http.StatusOK, report)
+		response := struct {
+			models.Report
+			AssessmentAt *time.Time     `json:"assessment_at"`
+			CompletedAt  *time.Time     `json:"completed_at"`
+			Window       *models.Window `json:"window"`
+		}{Report: report}
+		if !report.AssessmentAt.IsZero() {
+			response.AssessmentAt = &report.AssessmentAt
+		}
+		if !report.CompletedAt.IsZero() {
+			response.CompletedAt = &report.CompletedAt
+		}
+		if !report.Window.From.IsZero() && !report.Window.Until.IsZero() {
+			response.Window = &report.Window
+		}
+		writeJSON(w, http.StatusOK, response)
 	}
 }
 

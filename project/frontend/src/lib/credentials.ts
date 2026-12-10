@@ -17,7 +17,6 @@ export function validateCredentials(rawLogin: string, rawPassword: string) {
   else if (/[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/u.test(password))
     errors.password =
       'Используйте буквы, цифры, знаки и обычные пробелы. Уберите табуляцию, переносы строк и другие невидимые символы.';
-  else if (/^ +$/.test(password)) errors.password = 'Пароль не может состоять только из пробелов';
 
   return { credentials: { login: login.toLowerCase(), password }, errors };
 }

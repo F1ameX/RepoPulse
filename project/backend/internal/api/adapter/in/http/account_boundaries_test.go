@@ -158,7 +158,7 @@ func TestAccountCredentialBoundariesHTTP(t *testing.T) {
 		{"emoji 15", "flamex", strings.Repeat("😀", 15), true}, {"emoji 128", "flamex", strings.Repeat("😀", 128), true},
 		{"NFC shrinks below minimum", "flamex", strings.Repeat("a", 13) + "e\u0301", false},
 		{"NFC shrinks to maximum", "flamex", strings.Repeat("a", 127) + "e\u0301", true},
-		{"spaces only", "flamex", strings.Repeat(" ", 15), false},
+		{"spaces only", "flamex", strings.Repeat(" ", 15), true},
 		{"login tab", "\tflamex", pass, false}, {"login newline", "flamex\n", pass, false},
 		{"login first digit", "1abc", pass, false}, {"login cyrillic", "логин", pass, false},
 		{"login dot", "abc.def", pass, false}, {"login hyphen", "abc-def", pass, false}, {"login inner space", "abc def", pass, false},
@@ -199,7 +199,6 @@ func TestAccountExactFieldErrorsHTTP(t *testing.T) {
 		{"empty", "   ", "", []fieldError{{Field: "login", Code: "REQUIRED", Message: "Укажите логин"}, {Field: "password", Code: "REQUIRED", Message: "Укажите пароль"}}},
 		{"length before characters", "1", "\t", []fieldError{{Field: "login", Code: "INVALID_LENGTH", Message: "Логин должен содержать от 3 до 32 символов"}, {Field: "password", Code: "INVALID_LENGTH", Message: "Пароль должен содержать от 15 до 128 символов"}}},
 		{"characters", "1abc", strings.Repeat(" ", 14) + "\t", []fieldError{{Field: "login", Code: "INVALID_CHARACTERS", Message: "Логин: первая латинская буква, далее латинские буквы, цифры или _"}, {Field: "password", Code: "INVALID_CHARACTERS", Message: "Пароль содержит недопустимые символы"}}},
-		{"spaces", "flamex", strings.Repeat(" ", 15), []fieldError{{Field: "password", Code: "WHITESPACE_ONLY", Message: "Пароль не может состоять только из пробелов"}}},
 		{"short spaces", "flamex", "   ", []fieldError{{Field: "password", Code: "INVALID_LENGTH", Message: "Пароль должен содержать от 15 до 128 символов"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -52,20 +53,29 @@ func migrate(t *testing.T, pool *pgxpool.Pool, down bool) {
 		names = []string{"report", "analyzer", "auth"}
 	}
 	for _, name := range names {
-		data, err := os.ReadFile(filepath.Join(backendRoot, "migrations", name, "00001_foundation.sql"))
-		if err != nil {
-			t.Fatal(err)
+		paths, err := filepath.Glob(filepath.Join(backendRoot, "migrations", name, "*.sql"))
+		if err != nil || len(paths) == 0 {
+			t.Fatalf("migrations %s: %v", name, err)
 		}
-		up, rollback, ok := strings.Cut(string(data), "-- +goose Down")
-		if !ok {
-			t.Fatal("missing Down")
-		}
-		sql := strings.TrimPrefix(up, "-- +goose Up")
 		if down {
-			sql = rollback
+			slices.Reverse(paths)
 		}
-		if _, err := pool.Exec(t.Context(), sql); err != nil {
-			t.Fatalf("migration %s down=%v: %v", name, down, err)
+		for _, path := range paths {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			up, rollback, ok := strings.Cut(string(data), "-- +goose Down")
+			if !ok {
+				t.Fatal("missing Down")
+			}
+			sql := strings.TrimPrefix(up, "-- +goose Up")
+			if down {
+				sql = rollback
+			}
+			if _, err := pool.Exec(t.Context(), sql); err != nil {
+				t.Fatalf("migration %s down=%v: %v", path, down, err)
+			}
 		}
 	}
 }

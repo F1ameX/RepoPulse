@@ -52,10 +52,7 @@ func (e *Engine) ciMetric(input domain.MetricInput, spec metricConfig) (domain.M
 		metric.Rule = "100 × успешные / учитываемые завершённые запуски"
 	}
 	sampleOnly := spec.ID == "CI_SUCCESS_RATE" && input.Status == "partial"
-	version := e.config.ScoringConfigVersion
-	provenRequired := spec.ID == "CI_REQUIRED_CHECKS" && input.Status == "partial" &&
-		(version == domain.CIRequiredProofScoringVersion || version == domain.CIBranchProtectionScoringVersion)
-	if input.Status != "complete" && !sampleOnly && !provenRequired {
+	if input.Status != "complete" && !sampleOnly {
 		return metric, nil
 	}
 
@@ -65,19 +62,6 @@ func (e *Engine) ciMetric(input domain.MetricInput, spec metricConfig) (domain.M
 		var present *bool
 		if input.Unit != "bool" || json.Unmarshal(raw, &present) != nil {
 			return domain.Metric{}, invalid("CI boolean raw_value")
-		}
-		if provenRequired {
-			if present != nil && *present {
-				metric.NormalizedScore = new(100.0)
-				metric.Explanation = "Для оценки достаточно одной подтверждённой обязательной проверки."
-			}
-			if version == domain.CIBranchProtectionScoringVersion && present == nil &&
-				input.Reason != nil && input.Reason.Code == domain.CIBranchProtectionReason {
-				metric.NormalizedScore = new(100.0)
-				metric.Rule = "Подтверждённая защита ветки при закрытых настройках → 100"
-				metric.Explanation = "Балл начислен за защиту основной ветки."
-			}
-			return metric, nil
 		}
 		if present == nil {
 			return domain.Metric{}, invalid("CI boolean raw_value")

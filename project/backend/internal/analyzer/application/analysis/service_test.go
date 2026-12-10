@@ -86,6 +86,27 @@ func fixture() (domain.VerifiedContext, domain.RepositoryMetadata, domain.Versio
 			SecretRules: "secrets", RecommendationCatalog: "catalog", ExplanationSchema: "explanation", Prompt: "prompt"}
 }
 
+func TestStartRejectsRepositoryChangedSinceValidation(t *testing.T) {
+	verified, repository, versions := fixture()
+	store := newMemoryStore()
+	reads := 0
+	service := NewService(store, sourceFunc(func(context.Context, domain.RepositoryURL) (domain.RepositoryMetadata, error) {
+		reads++
+		return repository, nil
+	}), versions, time.Second)
+	command := CreateAnalysisCommand{Context: verified, Request: CreateAnalysisRequest{
+		RequestID: domain.NewID(), RepositoryURL: repository.CanonicalURL, ExpectedGitHubID: "999",
+	}}
+	for range 2 {
+		if _, err := service.CreateAnalysis(t.Context(), command); !errors.Is(err, domain.ErrRepositoryChanged) {
+			t.Fatalf("changed identity accepted: %v", err)
+		}
+	}
+	if reads != 1 || len(store.analyses) != 0 {
+		t.Fatalf("changed repository was retried or queued: %d reads", reads)
+	}
+}
+
 func TestReplayPrecedesMutableGitHubAndPreservesTerminalResult(t *testing.T) {
 	verified, repository, versions := fixture()
 	store := newMemoryStore()

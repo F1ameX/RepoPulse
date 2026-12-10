@@ -158,9 +158,6 @@ func (p *Processor) Process(ctx context.Context, a domain.Analysis, session work
 	if err != nil {
 		return worker.Output{}, err
 	}
-	if err := ctx.Err(); err != nil {
-		return worker.Output{}, err
-	}
 	return worker.Output{Snapshot: data, Report: report}, nil
 }
 

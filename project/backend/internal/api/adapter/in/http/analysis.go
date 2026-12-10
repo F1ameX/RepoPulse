@@ -39,7 +39,7 @@ func createAnalysis(service AnalysisService, resolver ContextResolver) http.Hand
 			return
 		}
 		result, err := service.CreateAnalysis(r.Context(), analysis.CreateAnalysisCommand{
-			Context: verified, Request: analysis.CreateAnalysisRequest{RequestID: request.RequestID, RepositoryURL: request.RepositoryURL},
+			Context: verified, Request: analysis.CreateAnalysisRequest{RequestID: request.RequestID, RepositoryURL: request.RepositoryURL, ExpectedGitHubID: request.ExpectedGitHubID},
 		})
 		if err != nil {
 			writeAnalysisError(w, r, err)
@@ -125,21 +125,24 @@ func decodeCreateAnalysis(w http.ResponseWriter, r *http.Request) (dto.CreateAna
 	for decoder.More() {
 		token, err := decoder.Token()
 		key, ok := token.(string)
-		if err != nil || !ok || (key != "request_id" && key != "repository_url") || seen[key] {
+		if err != nil || !ok || (key != "request_id" && key != "repository_url" && key != "expected_github_id") || seen[key] {
 			return result, false
 		}
 		var value *string
-		if decoder.Decode(&value) != nil || value == nil {
+		if decoder.Decode(&value) != nil || value == nil || key == "expected_github_id" && !domain.ValidGitHubRepositoryID(*value) {
 			return result, false
 		}
 		seen[key] = true
-		if key == "request_id" {
+		switch key {
+		case "request_id":
 			result.RequestID = *value
-		} else {
+		case "repository_url":
 			result.RepositoryURL = *value
+		case "expected_github_id":
+			result.ExpectedGitHubID = *value
 		}
 	}
-	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || len(seen) != 2 {
+	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || !seen["request_id"] || !seen["repository_url"] {
 		return result, false
 	}
 	_, err = decoder.Token()
@@ -153,6 +156,8 @@ func writeAnalysisError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, domain.ErrRepositoryChanged):
+		writeError(w, http.StatusConflict, domain.ErrRepositoryChanged.Code, domain.ErrRepositoryChanged.Message)
 	case errors.Is(err, domain.ErrSubmissionChanged):
 		writeError(w, http.StatusConflict, "SUBMISSION_CHANGED", "Запрос изменён. Отправьте его заново")
 	case errors.Is(err, domain.ErrSubmissionPending):

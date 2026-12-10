@@ -135,8 +135,13 @@ func (t *transport) serve(ctx context.Context, attemptTimeout time.Duration) (st
 			return
 		}
 		defer func() { _ = response.Body.Close() }()
-		if response.StatusCode != 200 {
-			t.failed("GIT_FETCH_FAILED")
+		if response.StatusCode != http.StatusOK {
+			switch response.StatusCode {
+			case http.StatusUnauthorized, http.StatusNotFound, http.StatusGone:
+				t.failed(domain.FailureRepositoryUnavailable)
+			default:
+				t.failed("GIT_FETCH_FAILED")
+			}
 			http.Error(w, "Git unavailable", http.StatusBadGateway)
 			return
 		}

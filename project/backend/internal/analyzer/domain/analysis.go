@@ -90,14 +90,15 @@ type SubmissionFailure struct {
 }
 
 type Submission struct {
-	ID           string
-	RequestID    string
-	Owner        Owner
-	CanonicalURL string
-	AssessmentAt time.Time
-	State        string
-	AnalysisID   *string
-	Failure      *SubmissionFailure
+	ID               string
+	RequestID        string
+	Owner            Owner
+	CanonicalURL     string
+	ExpectedGitHubID string
+	AssessmentAt     time.Time
+	State            string
+	AnalysisID       *string
+	Failure          *SubmissionFailure
 }
 
 var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
