@@ -1,5 +1,5 @@
-import { useNavigate, useParams } from 'react-router-dom';
-import { Button, FeedbackMessage } from '@/components';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Button, FeedbackMessage, Message } from '@/components';
 import ErrorPage from '../ErrorPages/ErrorPage';
 import { statusFeedback, submissionFeedback } from '@/components/FeedbackMessage/mappers';
 import { AnalysisAccess } from '@/components/Analysis/AnalysisAccess';
@@ -20,9 +20,24 @@ const validId = (value: string | undefined) =>
 
 function AnalysisLifecycle({ id }: { id: string }) {
   const navigate = useNavigate();
+  const { state: navigation } = useLocation();
+  const launchNotice = (
+    <>
+      {typeof navigation?.movedTo === 'string' && (
+        <Message variant="info">Репозиторий перемещен: {navigation.movedTo}</Message>
+      )}
+      {navigation?.reused === true && (
+        <Message variant="info">Показан ранее сформированный актуальный отчет</Message>
+      )}
+    </>
+  );
   const { state, refresh, isPending } = useAnalysisStatus(id);
   const submission = useAnalysisSubmission({
-    onAccepted: (response) => navigate(`/analysis/${response.analysis_id}`),
+    scope: `/analysis/${id}`,
+    onAccepted: (response, movedTo) =>
+      navigate(`/analysis/${response.analysis_id}`, {
+        state: { movedTo, reused: response.outcome === 'reused' },
+      }),
   });
   if (state.kind === 'hidden')
     return (
@@ -47,15 +62,19 @@ function AnalysisLifecycle({ id }: { id: string }) {
   const confirmed = 'lastConfirmed' in state ? state.lastConfirmed : null;
   if (confirmed?.status === 'completed' && confirmed.reportId) {
     return (
-      <AnalysisResult
-        key={confirmed.reportId}
-        reportId={confirmed.reportId}
-        analysisId={id}
-        repository={confirmed.repository}
-      />
+      <>
+        {launchNotice}
+        <AnalysisResult
+          key={confirmed.reportId}
+          reportId={confirmed.reportId}
+          analysisId={id}
+          repository={confirmed.repository}
+        />
+      </>
     );
   }
   const failed = confirmed?.status === 'failed';
+  const moved = submission.validated?.moved_from && submission.validated.repository;
   const stage = confirmed?.stage ? STAGE_LABELS[confirmed.stage] : undefined;
   const changeUrl = () =>
     navigate('/', {
@@ -67,7 +86,8 @@ function AnalysisLifecycle({ id }: { id: string }) {
   return (
     <>
       <AnalysisTitle repository={confirmed?.repository} />
-      {failed && <p className={styles.notice}>Анализ: {id}</p>}
+      {launchNotice}
+      {confirmed && <p className={styles.notice}>Анализ: {id}</p>}
       <section className={styles.statusSection} aria-label="Состояние анализа">
         <div className={styles.statusRow}>
           {!failed && <span className={styles.spinner} aria-hidden="true" />}
@@ -83,6 +103,11 @@ function AnalysisLifecycle({ id }: { id: string }) {
         </div>
         {failed ? (
           <>
+            {moved && (
+              <Message variant="info">
+                Репозиторий перемещен: {moved.owner}/{moved.name}
+              </Message>
+            )}
             <FeedbackMessage
               className={styles.feedback}
               view={{
@@ -91,18 +116,43 @@ function AnalysisLifecycle({ id }: { id: string }) {
               }}
             />
             <div className={styles.statusActions}>
-              <Button variant="secondary" disabled={submission.isPending} onClick={retry}>
+              <Button
+                variant="secondary"
+                disabled={submission.isPending || submission.isRestoring || submission.restoreError}
+                onClick={retry}
+              >
                 Повторить анализ
               </Button>
-              <Button variant="secondary" disabled={submission.isPending} onClick={changeUrl}>
+              <Button
+                variant="secondary"
+                disabled={submission.isPending || submission.isRestoring}
+                onClick={changeUrl}
+              >
                 Изменить URL
               </Button>
             </div>
+            {submission.restoreError && (
+              <Message
+                variant="warning"
+                actions={
+                  <Button variant="secondary" onClick={submission.retryRestore}>
+                    Повторить восстановление
+                  </Button>
+                }
+              >
+                Не удалось восстановить отправку анализа
+              </Message>
+            )}
             <FeedbackMessage
               className={styles.feedback}
               view={
                 submission.state.kind === 'submitting'
-                  ? null
+                  ? {
+                      variant: 'info',
+                      message: submission.isChecking
+                        ? 'Проверяем доступность репозитория'
+                        : 'Отправляем запрос на анализ…',
+                    }
                   : submissionFeedback(submission.state, confirmed.repository.canonical_url, {
                       retrySame: submission.retrySame,
                       retryNew: retry,
@@ -142,7 +192,7 @@ export default function AnalysisStatusPage() {
   return (
     <PageLayout>
       <AnalysisAccess>
-        <AnalysisLifecycle key={id} id={id!} />
+        <AnalysisLifecycle key={id!.toLowerCase()} id={id!.toLowerCase()} />
       </AnalysisAccess>
     </PageLayout>
   );

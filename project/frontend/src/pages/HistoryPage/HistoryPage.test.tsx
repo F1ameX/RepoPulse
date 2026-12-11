@@ -89,9 +89,9 @@ it.each([0, 1, 20])(
     if (count) {
       const table = await screen.findByRole('table');
       expect(within(table).getAllByRole('row')).toHaveLength(count + 1);
-      expect(within(table).getAllByText('0,0')).toHaveLength(count);
+      expect(within(table).getAllByText('0,0 / 100')).toHaveLength(count);
       expect(within(table).getAllByText('01.12.2026 10:00:00 UTC')).toHaveLength(count);
-    } else await screen.findByText('Сохранённых отчётов пока нет');
+    } else await screen.findByText('У вас пока нет отчётов');
     expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull();
     expect(create).not.toHaveBeenCalled();
   },
@@ -109,16 +109,16 @@ it('keeps 20 rows after a second-page failure and retries the same cursor once w
     });
   render(<Harness />);
   fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }));
-  await screen.findByText('Не удалось загрузить следующую порцию отчётов');
+  await screen.findByText('Не удалось загрузить историю');
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(21);
-  const retry = screen.getByRole('button', { name: 'Повторить загрузку' });
+  const retry = screen.getByRole('button', { name: 'Повторить' });
   fireEvent.click(retry);
   fireEvent.click(retry);
   await screen.findByText('owner/repo-21');
   expect(list.mock.calls.map(([cursor]) => cursor)).toEqual([undefined, 'cursor-20', 'cursor-20']);
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(22);
   expect(screen.getAllByText('owner/repo-20')).toHaveLength(1);
-  expect(screen.getByText('Не рассчитан')).toBeTruthy();
+  expect(screen.getByText('Оценка не рассчитана')).toBeTruthy();
   expect(screen.getByText('Частичные данные')).toBeTruthy();
 });
 
@@ -150,7 +150,7 @@ it('discovers the next page when opening history again after new reports complet
       }),
     );
   render(<Harness />);
-  fireEvent.click(await screen.findByRole('link', { name: 'owner/repo-1' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Открыть отчёт: owner/repo-1' }));
   fireEvent.click(screen.getByRole('link', { name: 'Открыть историю заново' }));
   const more = await screen.findByRole<HTMLButtonElement>('button', { name: 'Показать ещё' });
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(21);
@@ -170,7 +170,7 @@ it.each(['Назад к списку', 'В историю'])(
       .mockResolvedValueOnce({ items: [item(1)], next_cursor: 'next' })
       .mockResolvedValueOnce({ items: [item(2)], next_cursor: null });
     render(<Harness />);
-    const link = await screen.findByRole('link', { name: 'owner/repo-1' });
+    const link = await screen.findByRole('link', { name: 'Открыть отчёт: owner/repo-1' });
     vi.spyOn(window, 'scrollY', 'get').mockReturnValue(540);
     fireEvent.click(link);
     fireEvent.click(screen.getByText(returnLabel));
@@ -239,9 +239,9 @@ it('retries an initial read error without presenting it as an empty history', as
     .mockResolvedValueOnce({ items: [], next_cursor: null });
   render(<Harness />);
   await screen.findByText('Не удалось загрузить историю');
-  expect(screen.queryByText('Сохранённых отчётов пока нет')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
-  await waitFor(() => expect(screen.getByText('Сохранённых отчётов пока нет')).toBeTruthy());
+  expect(screen.queryByText('У вас пока нет отчётов')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  await waitFor(() => expect(screen.getByText('У вас пока нет отчётов')).toBeTruthy());
 });
 
 it('clears history and its cached view at the session deadline even without a new server response', async () => {
@@ -271,4 +271,21 @@ it('clears history and its cached view at the session deadline even without a ne
   });
   expect(screen.queryByText('owner/repo-1')).toBeNull();
   expect(readHistoryView(JSON.stringify([account, 0]))).toBeNull();
+});
+
+it('keeps the current rows when refreshing history fails and retries from the first page', async () => {
+  const list = vi
+    .spyOn(repositoryService, 'listReports')
+    .mockResolvedValueOnce({ items: [item(1)], next_cursor: 'cursor-2' })
+    .mockRejectedValueOnce(new ApiError('NETWORK_ERROR', ''))
+    .mockResolvedValueOnce({ items: [item(2)], next_cursor: null });
+  render(<Harness />);
+  await screen.findByText('owner/repo-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить историю' }));
+  await screen.findByText('Не удалось загрузить историю');
+  expect(screen.getByText('owner/repo-1')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  await screen.findByText('owner/repo-2');
+  expect(screen.queryByText('owner/repo-1')).toBeNull();
+  expect(list.mock.calls.map(([cursor]) => cursor)).toEqual([undefined, undefined, undefined]);
 });

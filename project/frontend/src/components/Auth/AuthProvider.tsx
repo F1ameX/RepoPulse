@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '@/services/api';
 import { authService, type SessionInfo } from '@/services/authService';
 import {
+  ACCOUNT_CONTEXT,
   LOGOUT_PENDING,
   SESSION_CHANGED,
   SESSION_REVISION,
@@ -12,8 +13,8 @@ import { clearHistoryView } from '@/lib/historyView';
 
 function rememberLogoutPending(pending: boolean) {
   try {
-    if (pending) sessionStorage.setItem(LOGOUT_PENDING, '1');
-    else sessionStorage.removeItem(LOGOUT_PENDING);
+    if (pending) localStorage.setItem(LOGOUT_PENDING, '1');
+    else localStorage.removeItem(LOGOUT_PENDING);
   } catch {
     return;
   }
@@ -23,10 +24,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<SessionInfo | null>(null);
   const [checking, setChecking] = useState(true);
   const [expired, setExpired] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const accountSeen = useRef(false);
+  const checkRef = useRef<() => void>(() => {});
   const [revision, setRevision] = useState(0);
   const [logoutState, setLogoutState] = useState<'idle' | 'pending' | 'error'>(() => {
     try {
-      return sessionStorage.getItem(LOGOUT_PENDING) ? 'error' : 'idle';
+      return localStorage.getItem(LOGOUT_PENDING) ? 'error' : 'idle';
     } catch {
       return 'idle';
     }
@@ -38,18 +42,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let controller: AbortController | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
+      checkRef.current = () => {};
       controller?.abort();
-      clearTimeout(expiry);
       const request = new AbortController();
       controller = request;
       setChecking(true);
       try {
         const { account: current } = await authService.getSessionContext(request.signal);
         if (request.signal.aborted) return;
+        clearTimeout(expiry);
         const remaining = current ? Date.parse(current.expires_at) - Date.now() : 0;
         if (remaining <= 0) clearHistoryView();
         setAccount(remaining > 0 ? current : null);
-        setExpired((previous) => (current ? remaining <= 0 : previous));
+        setUnavailable(false);
+        let hadAccount = accountSeen.current;
+        try {
+          if (current) sessionStorage.setItem(ACCOUNT_CONTEXT, '1');
+          hadAccount ||= sessionStorage.getItem(ACCOUNT_CONTEXT) === '1';
+        } catch {
+          // In-memory tracking still applies when storage is disabled.
+        }
+        accountSeen.current = hadAccount;
+        setExpired(hadAccount && remaining <= 0);
         if (remaining > 0) {
           expiry = setTimeout(
             () => {
@@ -63,9 +77,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         if (request.signal.aborted) return;
-        clearHistoryView();
-        setAccount(null);
-        if (error instanceof ApiError && error.code === 'SESSION_EXPIRED') setExpired(true);
+        if (
+          error instanceof ApiError &&
+          ['SESSION_EXPIRED', 'SESSION_REQUIRED'].includes(error.code)
+        ) {
+          clearHistoryView();
+          setAccount(null);
+          setExpired(true);
+          setUnavailable(false);
+        } else setUnavailable(true);
       } finally {
         if (!request.signal.aborted) setChecking(false);
       }
@@ -74,6 +94,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState !== 'hidden') void check();
     };
     const changed = () => {
+      try {
+        accountSeen.current = sessionStorage.getItem(ACCOUNT_CONTEXT) === '1';
+      } catch {
+        // Storage may be disabled.
+      }
       clearHistoryView();
       setAccount(null);
       setRevision((value) => value + 1);
@@ -82,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const storage = (event: StorageEvent) => {
       if (event.key === SESSION_REVISION) changed();
     };
+    checkRef.current = () => void check();
     void check();
     window.addEventListener(SESSION_CHANGED, changed);
     window.addEventListener('storage', storage);
@@ -97,6 +123,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [logoutState]);
 
+  useEffect(() => {
+    const syncLogout = (event: StorageEvent) => {
+      if (event.key !== LOGOUT_PENDING) return;
+      clearHistoryView();
+      setAccount(null);
+      if (event.newValue) {
+        setLogoutState('error');
+      } else if (!pendingLogout.current) {
+        accountSeen.current = false;
+        try {
+          sessionStorage.removeItem(ACCOUNT_CONTEXT);
+        } catch {
+          // Storage may be disabled.
+        }
+        setExpired(false);
+        setChecking(true);
+        setRevision((value) => value + 1);
+        setLogoutState('idle');
+      }
+    };
+    window.addEventListener('storage', syncLogout);
+    return () => window.removeEventListener('storage', syncLogout);
+  }, []);
+
   const logout = useCallback(async () => {
     if (pendingLogout.current) return false;
     pendingLogout.current = true;
@@ -107,6 +157,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authService.logout();
       rememberLogoutPending(false);
+      accountSeen.current = false;
+      try {
+        sessionStorage.removeItem(ACCOUNT_CONTEXT);
+      } catch {
+        // Storage may be disabled.
+      }
       setExpired(false);
       setLogoutState('idle');
       notifySessionChanged();
@@ -119,8 +175,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const recheck = useCallback(() => checkRef.current(), []);
   return (
-    <AuthContext.Provider value={{ account, checking, expired, revision, logoutState, logout }}>
+    <AuthContext.Provider
+      value={{ account, checking, unavailable, recheck, expired, revision, logoutState, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

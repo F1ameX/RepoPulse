@@ -1,4 +1,4 @@
-import type { Dependency, Metric, SourceState } from '@/types';
+import type { Dependency, Metric, SourceState, Vulnerability } from '@/types';
 import { formatUtc } from '@/lib/analysisView';
 import {
   formatActivityObservation,
@@ -15,6 +15,7 @@ import {
   formatReportSentence,
 } from '@/lib/reportPresentation';
 import { EvidenceList } from './EvidenceList';
+import { MetadataList } from './MetadataList';
 import { SecurityDetails } from './SecurityDetails';
 import styles from './Analysis.module.css';
 
@@ -32,6 +33,7 @@ export function MetricDetails({
   sharedExplanationId,
   sources,
   dependencies,
+  vulnerabilities,
 }: {
   metric: Metric;
   sha?: string | null;
@@ -40,6 +42,7 @@ export function MetricDetails({
   sharedExplanationId?: string;
   sources?: SourceState[];
   dependencies?: Dependency[];
+  vulnerabilities?: Vulnerability[];
 }) {
   const { input } = metric;
   const sampleScore = metric.normalized_score === null ? (metric.sample_score ?? null) : null;
@@ -112,6 +115,26 @@ export function MetricDetails({
 
   const evidenceLimit = input.id === 'TEST_PRESENCE' ? 10 : undefined;
   const riskSources = input.id === 'SEC_VULN_RISK';
+  const riskLevels = [
+    ['critical', 'Критические'],
+    ['high', 'Высокие'],
+    ['medium', 'Средние'],
+    ['low', 'Низкие'],
+  ] as const;
+  const riskCounts =
+    riskSources &&
+    ((input.status === 'complete' && input.raw_value === 0) || Array.isArray(vulnerabilities))
+      ? riskLevels.map(([level, title]): [string, number] => [
+          title,
+          new Set(
+            (vulnerabilities ?? [])
+              .filter((item) => item?.severity === level)
+              .map(({ vulnerability_id, ecosystem, package: name, version }) =>
+                JSON.stringify([vulnerability_id, ecosystem, name, version]),
+              ),
+          ).size,
+        ])
+      : null;
   const sourceDetails = (
     <>
       {(sources || dependencies) && (
@@ -224,15 +247,21 @@ export function MetricDetails({
           </div>
         )}
 
-        {metric.description && <div className={styles.hint}>{metric.description}</div>}
-        {reason && (
-          <div className={styles.naReason}>
-            {input.id === 'SEC_SECRETS' && input.status !== 'complete' ? (
-              <strong>Причина ограничения: </strong>
-            ) : null}
-            {reason}
+        {riskCounts && (
+          <div>
+            <strong>Уникальные находки по уровню опасности</strong>
+            <MetadataList fields={riskCounts} />
           </div>
         )}
+        {metric.description && <div className={styles.hint}>{metric.description}</div>}
+        {reason && <div className={styles.naReason}>{reason}</div>}
+        {input.status !== 'complete' &&
+          (!formatReportSentence(input.reason?.message) ||
+            !formatReportSentence(input.reason?.cannot_conclude)) && (
+            <div className={styles.naReason} role="alert">
+              Не удалось загрузить причину ограничения
+            </div>
+          )}
         <div>
           <strong>Состояние:</strong> <span>{STATUS_LABELS[input.status]}</span>
         </div>
@@ -277,12 +306,11 @@ export function MetricDetails({
         {!usesBranchProtection && !sharedExplanationId && metric.explanation && (
           <div>{formatReportExplanation(metric.explanation)}</div>
         )}
-        <div>
-          <strong>Версия методики:</strong> <span>{metric.rule_version}</span>
-        </div>
         {riskSources && (sources || dependencies || input.evidence.length > 0) ? (
           <details className={styles.evidenceBlock} data-evidence>
-            <summary className={styles.evidenceSummary}>Источники</summary>
+            <summary className={styles.evidenceSummary}>
+              Источники ({input.evidence.length})
+            </summary>
             {sourceDetails}
           </details>
         ) : (

@@ -1,7 +1,42 @@
-import type { Coverage, Reason } from '@/types';
+import type { Coverage, DataSource, Reason } from '@/types';
+
+const SOURCE_NAME_LABELS: Readonly<Record<DataSource, string>> = {
+  git: 'Git',
+  github: 'GitHub',
+  osv: 'OSV',
+};
+
+export function formatSourceName(source: DataSource): string {
+  return Object.hasOwn(SOURCE_NAME_LABELS, source) ? SOURCE_NAME_LABELS[source] : source;
+}
+
+const SOURCE_SCOPE_LABELS: Readonly<Record<string, string>> = {
+  refs: 'Ветки и теги',
+  tree: 'Файлы основной ветки',
+  history: 'История веток и тегов',
+  activity_history: 'История основной ветки',
+  activity_last_commit: 'Последний коммит основной ветки',
+  secret_history: 'Поиск секретов в истории',
+  sast_workflows: 'Настройки статического анализа',
+  actions: 'Запуски GitHub Actions',
+  branch_rules: 'Правила основной ветки',
+  dependencies: 'Зависимости',
+  dependencies_npm: 'Зависимости npm',
+  dependencies_maven: 'Зависимости Maven',
+  dependencies_go: 'Зависимости Go',
+  osv: 'OSV',
+};
+
+export function formatSourceScope(scope: string): string {
+  // The reason after "/" already appears separately in the report.
+  const [baseScope] = scope.split('/', 1);
+  return Object.hasOwn(SOURCE_SCOPE_LABELS, baseScope)
+    ? SOURCE_SCOPE_LABELS[baseScope]
+    : scope.replace(/_+/g, ' ');
+}
 
 export function formatReportSentence(value?: string): string {
-  const text = value?.trim() ?? '';
+  const text = typeof value === 'string' ? value.trim() : '';
   return text && !/[.!?…][»”’"')\]]*$/u.test(text) ? text + '.' : text;
 }
 

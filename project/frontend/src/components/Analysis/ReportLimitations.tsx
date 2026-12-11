@@ -1,18 +1,33 @@
 import type { MouseEvent } from 'react';
+import { Button, Message } from '@/components';
 import { isKnownStatus, roundHalfUp, STATUS_LABELS } from '@/lib/metricFormatting';
-import { formatReportSentence, isReportCoverage } from '@/lib/reportPresentation';
+import {
+  formatReportSentence,
+  formatSourceName,
+  formatSourceScope,
+  isReportCoverage,
+} from '@/lib/reportPresentation';
 import type { Coverage, DataStatus, MetricInput, Reason, Sample, SourceState } from '@/types';
 import { MetadataList } from './MetadataList';
 import styles from './Analysis.module.css';
 
 type Target = { category: string; label: string; input: MetricInput };
 
+function hasReason(reason: Reason | null | undefined): boolean {
+  return (
+    !!reason &&
+    [reason.code, reason.message, reason.cannot_conclude].every(
+      (value) => typeof value === 'string' && value.trim().length > 0,
+    )
+  );
+}
+
 function coverageText({ collected, total }: Sample): string {
   if (collected == null)
     return total == null
       ? 'Размер выборки неизвестен'
       : `Всего ${total}; полученный объём неизвестен`;
-  if (total == null) return `Получено ${collected}; полный объём неизвестен`;
+  if (total == null) return `Получено ${collected}. Полный объем неизвестен`;
   return `Получено ${collected} из ${total}${total > 0 ? ` (${roundHalfUp((collected / total) * 100, 1)}%)` : ''}`;
 }
 
@@ -30,9 +45,34 @@ function LimitationDetails({
   return (
     <>
       <div>{STATUS_LABELS[status]}</div>
-      <div>{message || 'Причина недоступности не определена'}</div>
+      {message && <div>{message}</div>}
       <div>{coverageText(sample)}</div>
       {cannotConclude && <div>{cannotConclude}</div>}
+    </>
+  );
+}
+
+function sameLimitation(input: MetricInput, source: SourceState): boolean {
+  return (
+    source.status === input.status &&
+    source.reason?.code === input.reason?.code &&
+    source.reason?.message === input.reason?.message &&
+    source.reason?.cannot_conclude === input.reason?.cannot_conclude &&
+    source.sample.collected === input.sample.collected &&
+    source.sample.total === input.sample.total
+  );
+}
+
+function SourceLimitation({ source }: { source: SourceState }) {
+  return (
+    <>
+      <MetadataList
+        fields={[
+          ['Источник', formatSourceName(source.source)],
+          ['Область', formatSourceScope(source.scope)],
+        ]}
+      />
+      <LimitationDetails {...source} />
     </>
   );
 }
@@ -60,70 +100,38 @@ export function ReportLimitations({
   sources,
   coverage,
   incomplete,
+  onReload,
 }: {
   targets: Target[];
   sources: SourceState[] | undefined;
   coverage: Coverage | undefined;
   incomplete: boolean;
+  onReload?: () => void;
 }) {
-  const sourceEntries = (Array.isArray(sources) ? sources : [])
+  const limitedSources = (Array.isArray(sources) ? sources : []).filter(
+    (source) =>
+      source && source.sample && isKnownStatus(source.status) && source.status !== 'complete',
+  );
+  const metricEntries = targets
+    .map((target) => ({
+      target,
+      sources: limitedSources.filter((source) => source.metric_ids?.includes(target.input.id)),
+    }))
     .filter(
-      (source) =>
-        source && source.sample && isKnownStatus(source.status) && source.status !== 'complete',
-    )
-    .map((source) => ({
-      source,
-      targets: targets.filter(({ input }) => source.metric_ids?.includes(input.id)),
-    }));
-  const metricEntries = targets.filter(
-    ({ input }) =>
-      (input.status !== 'complete' || input.reason) &&
-      !sourceEntries.some(
-        ({ source }) =>
-          source.metric_ids?.includes(input.id) &&
-          source.reason?.code === input.reason?.code &&
-          source.reason?.message === input.reason?.message &&
-          source.reason?.cannot_conclude === input.reason?.cannot_conclude &&
-          source.status === input.status,
-      ),
+      ({ target, sources }) =>
+        target.input.status !== 'complete' || target.input.reason || sources.length,
+    );
+  const unlinkedSources = limitedSources.filter(
+    (source) => !targets.some(({ input }) => source.metric_ids?.includes(input.id)),
   );
   const invalidSources =
     !Array.isArray(sources) ||
     sources.some((source) => !source?.sample || !isKnownStatus(source.status));
-  const entries = [
-    ...metricEntries.map((target) => ({
-      order: targets.indexOf(target),
-      node: (
-        <li key={target.input.id}>
-          <MetricLink target={target} />
-          <LimitationDetails {...target.input} />
-        </li>
-      ),
-    })),
-    ...sourceEntries.map(({ source, targets: affected }) => ({
-      order: affected.length ? targets.indexOf(affected[0]) : targets.length,
-      node: (
-        <li key={`${source.source}/${source.scope}`}>
-          <MetadataList
-            fields={[
-              ['Источник', source.source],
-              ['Область', source.scope],
-            ]}
-          />
-          <LimitationDetails {...source} />
-          {affected.length > 0 && (
-            <ul>
-              {affected.map((target) => (
-                <li key={target.input.id}>
-                  <MetricLink target={target} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      ),
-    })),
-  ].sort((a, b) => a.order - b.order);
+  const missingReasons =
+    targets.some(({ input }) => input.status !== 'complete' && !hasReason(input.reason)) ||
+    limitedSources.some((source) => !hasReason(source.reason));
+  const invalid = incomplete || invalidSources || missingReasons || !isReportCoverage(coverage, 12);
+  const hasEntries = metricEntries.length > 0 || unlinkedSources.length > 0;
 
   return (
     <section
@@ -137,22 +145,47 @@ export function ReportLimitations({
         <MetadataList
           className={styles.metadataBlock}
           fields={[
-            ['Частичные данные', coverage.partial],
-            ['Недоступно', coverage.unavailable],
-            ['Неприменимо', coverage.not_applicable],
+            [STATUS_LABELS.partial, coverage.partial],
+            [STATUS_LABELS.unavailable, coverage.unavailable],
+            [STATUS_LABELS.not_applicable, coverage.not_applicable],
           ]}
         />
       )}
-      {(incomplete || invalidSources || !isReportCoverage(coverage, 12)) && (
-        <p role="alert">Не удалось загрузить все сведения об ограничениях</p>
+      {invalid && (
+        <Message
+          variant="error"
+          actions={
+            onReload && (
+              <Button variant="secondary" onClick={onReload}>
+                Повторить загрузку
+              </Button>
+            )
+          }
+        >
+          Не удалось загрузить все сведения об ограничениях
+        </Message>
       )}
-      {!incomplete &&
-        !invalidSources &&
-        isReportCoverage(coverage, 12) &&
-        !metricEntries.length &&
-        !sourceEntries.length && <p>Ограничения по полученным данным не выявлены</p>}
-      {entries.length > 0 && (
-        <ul className={styles.limitations}>{entries.map(({ node }) => node)}</ul>
+      {!invalid && !hasEntries && <p>Ограничения по полученным данным не выявлены</p>}
+      {hasEntries && (
+        <ul className={styles.limitations}>
+          {metricEntries.map(({ target, sources }) => (
+            <li key={target.input.id}>
+              <MetricLink target={target} />
+              {(target.input.status !== 'complete' || target.input.reason) &&
+                !sources.some((source) => sameLimitation(target.input, source)) && (
+                  <LimitationDetails {...target.input} />
+                )}
+              {sources.map((source) => (
+                <SourceLimitation key={`${source.source}/${source.scope}`} source={source} />
+              ))}
+            </li>
+          ))}
+          {unlinkedSources.map((source) => (
+            <li key={`${source.source}/${source.scope}`}>
+              <SourceLimitation source={source} />
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

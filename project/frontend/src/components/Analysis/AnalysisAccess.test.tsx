@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('keeps confirmed content visible during access checks and temporary errors', async () => {
+it('shows the previous report with a warning if the session check on tab return fails temporarily', async () => {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   let reject!: (error: Error) => void;
   const get = vi
@@ -39,19 +39,39 @@ it('keeps confirmed content visible during access checks and temporary errors', 
   const button = await screen.findByRole('button', { name: 'Проверить статус' });
   const container = button.parentElement!;
   fireEvent(document, new Event('visibilitychange'));
-  expect(container.hidden).toBe(false);
-  expect(container.hasAttribute('inert')).toBe(true);
+  expect(container.hidden).toBe(true);
   expect(container.getAttribute('aria-busy')).toBe('true');
   await act(async () => {
     reject(new ApiError('NETWORK_ERROR', ''));
   });
   expect(container.hidden).toBe(false);
+  expect(screen.getByRole('button', { name: 'Проверить статус' })).toBe(button);
   expect(screen.getByText('Не удалось проверить сессию')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Повторить проверку доступа' }));
   await act(async () => {});
   expect(get).toHaveBeenCalledTimes(3);
-  expect(container.hasAttribute('inert')).toBe(false);
+  expect(container.hidden).toBe(false);
   expect(screen.queryByText('Не удалось проверить сессию')).toBeNull();
+});
+
+it('removes confirmed content on a forbidden session response after a temporary failure', async () => {
+  vi.spyOn(authService, 'getSessionContext')
+    .mockResolvedValueOnce(session)
+    .mockRejectedValueOnce(new ApiError('NETWORK_ERROR', ''))
+    .mockRejectedValueOnce(new ApiError('FORBIDDEN', '', 403));
+  render(
+    <MemoryRouter>
+      <AnalysisAccess>
+        <p>Сохранённый отчёт</p>
+      </AnalysisAccess>
+    </MemoryRouter>,
+  );
+  await screen.findByText('Сохранённый отчёт');
+  fireEvent(document, new Event('visibilitychange'));
+  await screen.findByText('Не удалось проверить сессию');
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить проверку доступа' }));
+  await screen.findByText('Сессия истекла. Войдите снова');
+  expect(screen.queryByText('Сохранённый отчёт')).toBeNull();
 });
 
 it('removes confirmed content when the session is denied', async () => {

@@ -1,10 +1,11 @@
-import type { DataStatus, Evidence, Metric, MetricId, Reason, Report } from '@/types';
+import type { Evidence, Metric, MetricId, Reason, Report } from '@/types';
 import { formatUtc } from '@/lib/analysisView';
 import {
   formatActivityObservation,
   formatRawValue,
   formatSample,
   METRIC_LABELS,
+  STATUS_LABELS,
 } from '@/lib/metricFormatting';
 import {
   formatReportExplanation,
@@ -14,13 +15,6 @@ import {
 import styles from './Analysis.module.css';
 
 const TARGET_METRICS: MetricId[] = ['ACT_COMMIT_FREQ', 'ACT_DAYS_SINCE_LAST', 'ACT_TREND'];
-
-const STATUS_LABELS: Record<DataStatus, string> = {
-  complete: 'Полные данные',
-  partial: 'Частичные данные',
-  unavailable: 'Недоступно',
-  not_applicable: 'Не применимо',
-};
 
 function roundHalfUp(value: number, decimals: number): string {
   if (value === 0) return (0).toFixed(decimals);

@@ -46,7 +46,9 @@ async function submitAndIdle(result: { current: ReturnType<typeof useAnalysisSub
 }
 
 async function advanceToUnknown(result: { current: ReturnType<typeof useAnalysisSubmission> }) {
-  await act(async () => { await vi.advanceTimersByTimeAsync(35_000); });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(35_000);
+  });
   expect(result.current.state.kind).toBe('unknown');
 }
 
@@ -124,6 +126,38 @@ describe('FR-03 P01–P11', () => {
     expect(create.mock.calls[1][0].request_id).toBe(firstId);
   });
 
+  it('restores a validated GitHub ID and sends it again with the same request ID', async () => {
+    const validate = vi
+      .spyOn(repositoryService, 'validateRepository')
+      .mockResolvedValue({ repository: okResponse.repository, moved_from: null });
+    const create = vi
+      .spyOn(repositoryService, 'createAnalysis')
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce(okResponse);
+    const scope = '/analysis/previous';
+    const first = renderHook(() => useAnalysisSubmission({ scope }));
+    await act(async () => {
+      first.result.current.retryNew(URL_UNDER_TEST);
+      await flush();
+    });
+    const payload = create.mock.calls[0][0];
+    expect(payload.expected_github_id).toBe(okResponse.repository.github_id);
+    first.unmount();
+
+    const second = renderHook(() => useAnalysisSubmission({ scope }));
+    await act(async () => {
+      await flush();
+    });
+    expect(second.result.current.state.kind).toBe('unknown');
+    await act(async () => {
+      second.result.current.retrySame();
+      await flush();
+    });
+    expect(create.mock.calls[1][0]).toEqual(payload);
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(second.result.current.state.kind).toBe('accepted');
+  });
+
   it('P07: retryNew generates a new request_id and revalidates URL', async () => {
     vi.spyOn(repositoryService, 'createAnalysis').mockReturnValue(new Promise(() => {}));
     const validate = vi
@@ -148,7 +182,11 @@ describe('FR-03 P01–P11', () => {
   it('P08: a late response of the previous attempt does not override the new one', async () => {
     let finishOld!: (v: typeof okResponse) => void;
     vi.spyOn(repositoryService, 'createAnalysis')
-      .mockReturnValueOnce(new Promise((r) => { finishOld = r; }))
+      .mockReturnValueOnce(
+        new Promise((r) => {
+          finishOld = r;
+        }),
+      )
       .mockReturnValueOnce(new Promise(() => {}));
     vi.spyOn(repositoryService, 'validateRepository').mockResolvedValue({
       repository: okResponse.repository,
@@ -165,7 +203,9 @@ describe('FR-03 P01–P11', () => {
       await flush();
     });
     expect(result.current.state.kind).toBe('submitting');
-    await act(async () => { finishOld(okResponse); });
+    await act(async () => {
+      finishOld(okResponse);
+    });
     expect(result.current.state.kind).toBe('submitting');
   });
 
@@ -175,7 +215,9 @@ describe('FR-03 P01–P11', () => {
     );
     const { result } = renderHook(() => useAnalysisSubmission());
     await submitAndIdle(result);
-    await act(async () => { await flush(); });
+    await act(async () => {
+      await flush();
+    });
     expect(result.current.state.kind).toBe('unknown');
   });
 
@@ -185,10 +227,12 @@ describe('FR-03 P01–P11', () => {
     );
     const { result } = renderHook(() => useAnalysisSubmission());
     await submitAndIdle(result);
-    await act(async () => { await flush(); });
+    await act(async () => {
+      await flush();
+    });
     expect(result.current.state.kind).toBe('confirmed-error');
     expect((result.current.state as { message: string }).message).toBe(
-      'Запрос изменён. Отправьте его заново',
+      'Запрос изменен. Отправьте его заново',
     );
   });
 
@@ -221,8 +265,8 @@ describe('FR-03 P01–P11', () => {
 
   it.each([
     ['NETWORK_ERROR', 'unknown'],
-    ['UPSTREAM_RATE_LIMITED', 'temporary-error'],
-    ['UPSTREAM_TIMEOUT', 'temporary-error'],
+    ['UPSTREAM_RATE_LIMITED', 'confirmed-error'],
+    ['UPSTREAM_TIMEOUT', 'confirmed-error'],
     ['AUTH_UNAVAILABLE', 'temporary-error'],
     ['INTERNAL_ERROR', 'temporary-error'],
     ['ANALYSIS_FAILED', 'confirmed-error'],
@@ -232,11 +276,12 @@ describe('FR-03 P01–P11', () => {
     vi.spyOn(repositoryService, 'createAnalysis').mockRejectedValue(new ApiError(code, ''));
     const { result } = renderHook(() => useAnalysisSubmission());
     await submitAndIdle(result);
-    await act(async () => { await flush(); });
+    await act(async () => {
+      await flush();
+    });
     expect(result.current.state.kind).toBe(expected);
   });
 });
-
 
 it('does not restore a submission after the server confirms rejection', async () => {
   vi.spyOn(repositoryService, 'createAnalysis').mockRejectedValue(
@@ -244,7 +289,9 @@ it('does not restore a submission after the server confirms rejection', async ()
   );
   const { result } = renderHook(() => useAnalysisSubmission());
   await submitAndIdle(result);
-  await act(async () => { await flush(); });
+  await act(async () => {
+    await flush();
+  });
 
   expect(result.current.state.kind).toBe('confirmed-error');
   expect(sessionStorage.getItem('repopulse.pending-submission')).toBeNull();

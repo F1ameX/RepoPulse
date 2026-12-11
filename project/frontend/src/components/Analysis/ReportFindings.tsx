@@ -101,6 +101,8 @@ function FindingEvidence({ finding, report }: { finding: Finding; report: Report
           secret_match_type: item.secret_match_type || 'Тип совпадения не определён',
         }))
       : evidence;
+  const evidenceLimit = finding.rule_id === 'TEST_PRESENCE' ? 10 : safeEvidence.length;
+  const visibleEvidenceCount = Math.min(safeEvidence.length, evidenceLimit);
   const showVulnerabilities =
     finding.rule_id === 'SEC_VULN_RISK' && finding.vulnerabilities.length > 0;
   const risk =
@@ -116,7 +118,7 @@ function FindingEvidence({ finding, report }: { finding: Finding; report: Report
         limited={metric?.input.evidence_limited ?? false}
         total={metric?.input.evidence_total ?? null}
         reason={metric?.input.reason ?? null}
-        limit={finding.rule_id === 'TEST_PRESENCE' ? 10 : undefined}
+        limit={evidenceLimit}
         secret={finding.rule_id === 'SEC_SECRETS'}
         showHeading={false}
       />
@@ -203,9 +205,7 @@ function FindingEvidence({ finding, report }: { finding: Finding; report: Report
       )}
       {safeEvidence.length > 0 || showVulnerabilities ? (
         <details className={styles.evidenceBlock} data-evidence>
-          <summary className={styles.evidenceSummary}>
-            {showVulnerabilities ? 'Источники и детали' : 'Источники'}
-          </summary>
+          <summary className={styles.evidenceSummary}>Источники ({visibleEvidenceCount})</summary>
           {details}
         </details>
       ) : (
@@ -236,10 +236,15 @@ export function ReportFindings({
   const scope = findingsScope(report);
   const findingAnchor = (id: string) => `${prefix}-finding-${encodeURIComponent(id)}`;
   const recommendationAnchor = (id: string) => `${prefix}-recommendation-${encodeURIComponent(id)}`;
-  const incomplete = ['partial', 'unavailable'].includes(scope);
+  const incomplete =
+    ['partial', 'unavailable'].includes(scope) ||
+    (Array.isArray(report.sources) &&
+      report.sources.some(
+        (source) => source?.status === 'partial' || source?.status === 'unavailable',
+      ));
   const limitations = (
     <p className={styles.hint}>
-      Часть проверок неполная или недоступна.{' '}
+      Часть проверок недоступна.{' '}
       <ReportLink target="report-limitations">Ограничения анализа</ReportLink>
     </p>
   );
@@ -262,14 +267,6 @@ export function ReportFindings({
     if (scope === 'error') return error('список проблем');
     if (scope === 'not_applicable') return <p>Применимые проверки отсутствуют</p>;
     if (scope === 'unavailable') return <p>Недостаточно данных для выявления проблем</p>;
-    if (scope === 'partial') {
-      return (
-        <p>
-          По доступным результатам проблемы не обнаружены, но часть проверок неполная или
-          недоступна; отсутствие проблем не подтверждено.
-        </p>
-      );
-    }
     return <p>По выполненным проверкам проблемы не обнаружены</p>;
   };
 
@@ -297,7 +294,7 @@ export function ReportFindings({
                   ]}
                 />
                 {finding.rule_id === 'SEC_SECRETS' && (
-                  <p>Действительность реквизитов не проверялась</p>
+                  <p>Действительность найденных данных не проверялась</p>
                 )}
                 <>
                   <p>{formatReportExplanation(finding.description)}</p>

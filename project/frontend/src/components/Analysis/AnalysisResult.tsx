@@ -157,9 +157,11 @@ export function AnalysisResult({
   const auth = useAuth();
   const { state, reload } = useReport(reportId);
   const submission = useAnalysisSubmission({
-    onAccepted: (response) => {
+    scope: pathname,
+    requireAccount: !!auth?.account,
+    onAccepted: (response, movedTo) => {
       if (response.outcome === 'accepted') {
-        navigate(`/analysis/${response.analysis_id}`);
+        navigate(`/analysis/${response.analysis_id}`, { state: { movedTo } });
         return;
       }
 
@@ -168,14 +170,18 @@ export function AnalysisResult({
       }
 
       if (response.outcome === 'reused' && response.report_id !== reportId) {
-        navigate(`/analysis/${response.analysis_id}`);
+        navigate(`/analysis/${response.analysis_id}`, { state: { movedTo, reused: true } });
       }
     },
   });
   if (state.kind === 'hidden')
     return (
       <>
-        <FeedbackMessage view={reportFeedback(state, { onReload: () => void reload() })} />
+        {!auth?.account && !analysisId && state.code === 'REPORT_NOT_FOUND' ? (
+          <Message variant="warning">Войдите, чтобы открыть отчёт</Message>
+        ) : (
+          <FeedbackMessage view={reportFeedback(state, { onReload: () => void reload() })} />
+        )}
         {(!auth?.account ||
           ['SESSION_REQUIRED', 'SESSION_EXPIRED', 'LOGIN_REQUIRED'].includes(state.code)) && (
           <ButtonLink
@@ -186,7 +192,11 @@ export function AnalysisResult({
             Войти
           </ButtonLink>
         )}
-        <ButtonLink to="/">Новый анализ</ButtonLink>
+        {auth?.account && (
+          <ButtonLink to="/history" variant="secondary">
+            В историю
+          </ButtonLink>
+        )}
       </>
     );
   const report = 'data' in state ? state.data : null;
@@ -207,6 +217,7 @@ export function AnalysisResult({
 
   const currentRepository = report?.repository ?? repository;
   const repositoryUrl = currentRepository?.canonical_url;
+  const moved = submission.validated?.moved_from && submission.validated.repository;
   const refreshActions = repositoryUrl
     ? submissionFeedback(submission.state, repositoryUrl, {
         retrySame: submission.retrySame,
@@ -224,41 +235,61 @@ export function AnalysisResult({
       <header id="report-top" className={styles.reportHeading} tabIndex={-1}>
         <AnalysisTitle repository={report?.repository ?? repository} />
         <div className={styles.reportToolbar}>
-          {report && (
+          {(report || (auth?.account && (state.kind === 'error' || state.kind === 'offline'))) && (
             <div className={styles.statusActions}>
               {auth?.account && (
                 <ButtonLink to="/history" variant="secondary" state={{ restoreHistory: true }}>
                   В историю
                 </ButtonLink>
               )}
-              <ButtonLink to="/" variant="secondary">
-                Новый анализ
-              </ButtonLink>
+              {report && (
+                <ButtonLink to="/" variant="secondary" state={{ newAnalysis: true }}>
+                  Новый анализ
+                </ButtonLink>
+              )}
             </div>
           )}
           {repositoryUrl && (
             <section className={styles.statusSection} aria-label="Повторный анализ">
-              {submission.state.kind === 'idle' ? (
+              {moved && (
+                <Message variant="info">
+                  Репозиторий перемещен: {moved.owner}/{moved.name}
+                </Message>
+              )}
+              {submission.restoreError ? (
+                <Message
+                  variant="warning"
+                  actions={
+                    <Button variant="secondary" onClick={submission.retryRestore}>
+                      Повторить восстановление
+                    </Button>
+                  }
+                >
+                  Не удалось восстановить отправку анализа
+                </Message>
+              ) : submission.state.kind === 'idle' ? (
                 <Button
                   variant="secondary"
-                  disabled={submission.isPending}
+                  disabled={submission.isPending || submission.isRestoring}
                   onClick={() => submission.retryNew(repositoryUrl)}
                 >
                   Проверить снова
                 </Button>
               ) : submission.state.kind === 'submitting' ? (
-                <Message variant="info">Отправляем новый запрос на анализ…</Message>
+                <Message variant="info">
+                  {submission.isChecking
+                    ? 'Проверяем доступность репозитория'
+                    : 'Отправляем запрос на анализ…'}
+                </Message>
               ) : submission.state.kind === 'accepted' &&
                 submission.state.outcome === 'reused' &&
                 submission.state.reportId === reportId ? (
                 <>
-                  <Message variant="info">
-                    Этот отчёт уже существует. Показан ранее сохранённый результат.
-                  </Message>
+                  <Message variant="info">Показан ранее сформированный актуальный отчет</Message>
 
                   <Button
                     variant="secondary"
-                    disabled={submission.isPending}
+                    disabled={submission.isPending || submission.isRestoring}
                     onClick={() => submission.retryNew(repositoryUrl)}
                   >
                     Проверить снова

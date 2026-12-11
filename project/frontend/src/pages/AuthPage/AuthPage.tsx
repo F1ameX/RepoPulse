@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, Input, Message } from '@/components';
+import { ButtonLink } from '@/components/Button/ButtonLink';
 import { GuestAction } from '@/components/Auth/GuestAction';
 import { useAuth } from '@/components/Auth/AuthContext';
 import { PageLayout } from '@/components/Page/PageLayout';
@@ -9,7 +10,6 @@ import { validateCredentials } from '@/lib/credentials';
 import { COOKIE_REQUIRED, notifySessionChanged, reportReturnTo } from '@/lib/authNavigation';
 import { ApiError } from '@/services/api';
 import { authService } from '@/services/authService';
-import { repositoryService } from '@/services/repositoryService';
 import styles from './AuthPage.module.css';
 
 const LOGIN_KEY = 'repopulse.auth-login';
@@ -72,11 +72,10 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       String(data.get('login') ?? ''),
       String(data.get('password') ?? ''),
     );
-    setErrors(register ? nextErrors : {});
+    setErrors(nextErrors);
     setFeedback('');
     setUncertain(false);
     if (nextErrors.login || nextErrors.password) {
-      if (!register) setFeedback('Проверьте логин и пароль');
       (nextErrors.login ? loginInput : passwordInput).current?.focus();
       return;
     }
@@ -114,13 +113,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         return;
       }
       notifySessionChanged();
-      let destination = '/history';
-      if (returnTo) {
-        const reportId = returnTo.slice('/report/'.length);
-        const report = await repositoryService.getReport(reportId, signal).catch(() => null);
-        if (report?.report_id === reportId) destination = returnTo;
-      }
-      if (!request.signal.aborted) navigate(destination, { replace: true });
+      navigate(returnTo ?? '/history', { replace: true });
     } catch (error) {
       if (request.signal.aborted) return;
       const code = error instanceof ApiError ? error.code : '';
@@ -132,6 +125,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         setUncertain(true);
         setFeedback('Не удалось подтвердить регистрацию. Если логин уже создан, попробуйте войти');
       } else {
+        setUncertain(true);
         setFeedback(register ? 'Не удалось завершить регистрацию' : 'Не удалось завершить вход');
       }
     } finally {
@@ -166,6 +160,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <Input
           ref={loginInput}
           label="Логин"
+          hint="От 3 до 32 символов. Сначала латинская буква, далее латинские буквы, цифры или _."
           name="login"
           autoComplete="username"
           autoCapitalize="none"
@@ -183,6 +178,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           ref={passwordInput}
           id={passwordId}
           label="Пароль"
+          hint="От 15 до 128 символов. Допустимы буквы, цифры, знаки и обычные пробелы."
           name="password"
           type={showPassword ? 'text' : 'password'}
           autoComplete={register ? 'new-password' : 'current-password'}
@@ -235,10 +231,17 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               ? register
                 ? 'Создаём аккаунт'
                 : 'Выполняется вход'
-              : register
-                ? 'Зарегистрироваться'
-                : 'Войти'}
+              : uncertain
+                ? 'Повторить'
+                : register
+                  ? 'Зарегистрироваться'
+                  : 'Войти'}
           </Button>
+          {register && uncertain && (
+            <ButtonLink to="/login" variant="secondary" state={{ login, returnTo }}>
+              Войти
+            </ButtonLink>
+          )}
         </div>
       </form>
       <div className={styles.feedback}>

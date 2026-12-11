@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Message } from '@/components';
 import { ApiError } from '@/services/api';
 import { authService } from '@/services/authService';
-import { COOKIE_REQUIRED, notifySessionChanged } from '@/lib/authNavigation';
+import { ACCOUNT_CONTEXT, COOKIE_REQUIRED, notifySessionChanged } from '@/lib/authNavigation';
 import { useAuth } from './AuthContext';
 
 export function GuestAction({ disabled = false }: { disabled?: boolean } = {}) {
@@ -44,6 +44,11 @@ export function GuestAction({ disabled = false }: { disabled?: boolean } = {}) {
       if (!confirmed.guest || confirmed.account) {
         setError(COOKIE_REQUIRED);
         return;
+      }
+      try {
+        sessionStorage.removeItem(ACCOUNT_CONTEXT);
+      } catch {
+        // Storage may be disabled.
       }
       notifySessionChanged();
       navigate('/', { replace: true });

@@ -158,9 +158,10 @@ export function findingsScope(
   if (metrics.every(({ input }) => input.status === 'not_applicable')) return 'not_applicable';
   if (
     !metrics.some(
-      ({ input }) =>
-        input.status === 'complete' ||
-        (input.status === 'partial' && input.raw_value !== null && input.raw_value !== undefined),
+      ({ input, normalized_score }) =>
+        input.status === 'complete' &&
+        typeof normalized_score === 'number' &&
+        Number.isFinite(normalized_score),
     )
   )
     return 'unavailable';

@@ -19,7 +19,7 @@ export const SAFE_MESSAGES: Record<string, string> = {
   CSRF_REJECTED: 'Запрос отклонён. Обновите страницу.',
   REPOSITORY_CHANGED:
     'По этому адресу теперь находится другой репозиторий. Проверьте ссылку и запустите анализ заново.',
-  SUBMISSION_CHANGED: 'Запрос изменён. Отправьте его заново',
+  SUBMISSION_CHANGED: 'Запрос изменен. Отправьте его заново',
 };
 
 export function safeMessage(error: unknown, fallback = SAFE_MESSAGES.DEFAULT): string {

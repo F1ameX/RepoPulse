@@ -27,14 +27,27 @@ export function validateRepositoryUrl(input: string): RepositoryUrlResult {
     return fail('INVALID_REPOSITORY_URL');
   const parts = /^https:\/\/([^/?#]+)([^?#]*)(?:[?#].*)?$/i.exec(value);
   if (!parts) return fail('INVALID_REPOSITORY_URL');
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
+  const authority = parts[1];
+  const separator = authority.lastIndexOf('@');
+  const userInfo = authority.slice(0, Math.max(0, separator));
+  const address = authority.slice(separator + 1);
+  if (
+    !/^[A-Za-z0-9._~!$&'()*+,;=:@-]*$/.test(userInfo) ||
+    /[^A-Za-z0-9._~!$&'()*+,;=:[\]"<>-]/.test(address)
+  ) {
     return fail('INVALID_REPOSITORY_URL');
   }
-  if (parsed.hostname.toLowerCase() !== 'github.com') return fail('UNSUPPORTED_PLATFORM');
-  // URL.port omits an explicit default :443; inspect the raw authority.
+  // Inspect the authority without the browser URL parser's hostname and port normalization.
+  const closingBracket = address.startsWith('[') ? address.lastIndexOf(']') : -1;
+  if (address.startsWith('[') && closingBracket === -1) return fail('INVALID_REPOSITORY_URL');
+  const port = closingBracket >= 0 ? closingBracket + 1 : address.lastIndexOf(':');
+  const host = port < 0 ? address : address.slice(0, port);
+  if (!host || (port >= 0 && !/^(?::[0-9]*)?$/.test(address.slice(port)))) {
+    return fail('INVALID_REPOSITORY_URL');
+  }
+  if (host.replace(/^\[|\]$/g, '').toLowerCase() !== 'github.com') {
+    return fail('UNSUPPORTED_PLATFORM');
+  }
   if (parts[1].toLowerCase() !== 'github.com' || /[?#]/.test(value))
     return fail('INVALID_REPOSITORY_URL');
   const path = parts[2].replace(/\/$/, '').split('/');
